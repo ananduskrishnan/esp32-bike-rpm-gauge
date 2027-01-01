@@ -11,7 +11,7 @@ clipped outside the round display.
   for large values; 3-digit temps use smaller font and sit higher.
 - Host layout regression checks added for the clipped boxes.
 Flash: app-only bin at 0x10000, DO NOT erase (keeps settings).
-OTA added in v0.1.1: dual-slot partitions.csv (app0/app1 4 MB).
+OTA added in v0.1.1: dual-slot partitions.csv (app0/app1 3 MB).
 FIRST flash of v0.1.1 must also write partitions.bin at 0x8000
 (cable/ESP Bridge, no erase) or OTA has no inactive slot. After
 that, companion app OTA over WiFi (BLE fallback), parked only,

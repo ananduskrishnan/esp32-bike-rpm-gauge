@@ -85,7 +85,7 @@ returns to the previous firmware; app shows version before/after and the
 rollback notice. Never update while riding; keep gauge powered.
 Firmware implements this handler. Guards: rejected while navigation
 is active, speed > 3 km/h, or RPM > 3000 (park first); size must fit
-the inactive slot (app0/app1, 4 MB each in partitions.csv); SHA-256
+the inactive slot (app0/app1, 3 MB each in partitions.csv); SHA-256
 must match; version must parse as vX.Y.Z and not downgrade. Progress
 screen on gauge (percent + bar + DO NOT POWER OFF). Boot partition
 switches only after hash + image validation; new image is marked
