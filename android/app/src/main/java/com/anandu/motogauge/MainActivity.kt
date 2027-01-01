@@ -90,6 +90,7 @@ class MainActivity : Activity(), BleLink.Listener {
         showSection("home")
         ensurePermissionsAndStart()
         main.post(refreshLoop)
+        maybeAutoAppUpdate()
     }
 
     override fun onDestroy() {
@@ -135,6 +136,55 @@ class MainActivity : Activity(), BleLink.Listener {
 
 
     /** Fixed top status: transport, gauge firmware, OBD, live RPM/gear. */
+
+    /** Automatic APK self-update: manifest check on startup, prompt,
+     *  download, Android install confirm. Nothing installs silently. */
+    private fun maybeAutoAppUpdate() {
+        io.execute {
+            try {
+                val manifest = Ota.fetchManifest() ?: return@execute
+                if (manifest.appVersion.isEmpty() || manifest.appUrl.isEmpty())
+                    return@execute
+                if (!Ota.isNewer(manifest.appVersion,
+                        AppUpdate.currentVersion(this))) return@execute
+                main.post {
+                    AlertDialog.Builder(this)
+                        .setTitle("MotoGauge app ${manifest.appVersion} available")
+                        .setMessage("You have v" +
+                            AppUpdate.currentVersion(this) +
+                            ". Download and install the update now?")
+                        .setPositiveButton("Download") { _, _ ->
+                            downloadAndInstallApp(manifest.appUrl,
+                                manifest.appVersion)
+                        }
+                        .setNegativeButton("Later", null)
+                        .show()
+                }
+            } catch (_: Exception) { /* offline: stay quiet */ }
+        }
+    }
+
+    private fun downloadAndInstallApp(url: String, label: String) {
+        if (AppUpdate.needsInstallPermission(this)) {
+            toast("Allow installs from MotoGauge, then tap update again")
+            startActivity(AppUpdate.installPermissionIntent(this)); return
+        }
+        toast("Downloading app update $label…")
+        io.execute {
+            try {
+                val apk = AppUpdate.download(this, url) { pct ->
+                    main.post { otaStatus?.text =
+                        "Downloading app update… $pct%" } }
+                main.post {
+                    toast("Downloaded. Confirm install on screen.")
+                    AppUpdate.promptInstall(this, apk)
+                }
+            } catch (e: Exception) {
+                main.post { toast("App update failed: " + e.message) }
+            }
+        }
+    }
+
     private fun topBar(): LinearLayout {
         val head = Ui.gradientHeader(this)
         val title = TextView(this).apply {
@@ -668,7 +718,7 @@ class MainActivity : Activity(), BleLink.Listener {
             preview.bottomLeft = prefs.bottomLeft
             preview.bottomRight = prefs.bottomRight
             preview.shiftRpm = prefs.shiftRpm
-            preview.dayTheme = prefs.theme == "day"
+            preview.dayTheme = prefs.theme == "day" || (prefs.theme == "auto" && !GaugeService.isNightNow(prefs))
             preview.invalidate()
         }
         refreshPreview()
@@ -735,27 +785,36 @@ class MainActivity : Activity(), BleLink.Listener {
     }
 
     private fun swatchRow(selected: String, onPick: (String) -> Unit): LinearLayout {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             setPadding(0, Ui.dp(this@MainActivity, 4), 0, Ui.dp(this@MainActivity, 8))
         }
         listOf("FFC400", "FFEA00", "35D0BA", "4FC3F7", "FF5252",
-            "FF8800", "B388FF", "F2F4F5").forEach { hex ->
-            val swatch = View(this).apply {
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(Color.parseColor("#$hex"))
-                    if (hex == selected) setStroke(Ui.dp(this@MainActivity, 3),
-                        Ui.TEXT)
-                }
-                layoutParams = LinearLayout.LayoutParams(
-                    Ui.dp(this@MainActivity, 36), Ui.dp(this@MainActivity, 36)
-                ).apply { rightMargin = Ui.dp(this@MainActivity, 8) }
-                setOnClickListener { onPick(hex); showSection("layout") }
+            "FF8800", "B388FF", "F2F4F5").chunked(4).forEach { rowHex ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
             }
-            row.addView(swatch)
+            rowHex.forEach { hex ->
+                val swatch = View(this).apply {
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(Color.parseColor("#$hex"))
+                        if (hex == selected) setStroke(
+                            Ui.dp(this@MainActivity, 3), Ui.TEXT)
+                    }
+                    layoutParams = LinearLayout.LayoutParams(
+                        0, Ui.dp(this@MainActivity, 40), 1f
+                    ).apply {
+                        rightMargin = Ui.dp(this@MainActivity, 8)
+                        bottomMargin = Ui.dp(this@MainActivity, 8)
+                    }
+                    setOnClickListener { onPick(hex); showSection("layout") }
+                }
+                row.addView(swatch)
+            }
+            box.addView(row)
         }
-        return row
+        return box
     }
 
     private fun hueHex(hue: Int): String {

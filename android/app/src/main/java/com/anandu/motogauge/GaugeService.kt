@@ -38,6 +38,8 @@ class GaugeService : Service(), BleLink.Listener, LocationListener {
     private val main = Handler(Looper.getMainLooper())
 
     private var builtInNav: BuiltInNav? = null
+    private var routeGeometry: List<Pair<Double, Double>> = emptyList()
+    private var lastRouteSentMs = 0L
     private var routeDest: Pair<Double, Double>? = null
     private var routeStop: Pair<Double, Double>? = null
     private var routePref = OsrmClient.Preference.FASTEST
@@ -132,8 +134,30 @@ class GaugeService : Service(), BleLink.Listener, LocationListener {
             // Pair first (if a PIN is stored), then mirror all settings.
             if (prefs.gaugePin.isNotEmpty()) BleLink.send(Protocol.pair(prefs.gaugePin))
             BleLink.sendAll(prefs.allSetLines())
+            sendTimeAndNight()
+            main.removeCallbacks(timeLoop)
+            main.postDelayed(timeLoop, 60_000)
             lastLocation?.let { maybeWeather(it, force = true) }
         }
+    }
+
+
+    private val timeLoop = object : Runnable {
+        override fun run() {
+            if (BleLink.state == BleLink.State.CONNECTED) sendTimeAndNight()
+            main.postDelayed(this, 60_000)
+        }
+    }
+
+    /** Gauge Auto theme needs phone local time; without it firmware
+     *  defaults dark, which inverted day/night. Asia/Kuwait phone zone. */
+    private fun sendTimeAndNight() {
+        val cal = java.util.Calendar.getInstance(
+            java.util.TimeZone.getTimeZone("Asia/Kuwait"))
+        val h = cal.get(java.util.Calendar.HOUR_OF_DAY)
+        val m = cal.get(java.util.Calendar.MINUTE)
+        BleLink.send(String.format(java.util.Locale.US, "TIME|%02d:%02d", h, m))
+        BleLink.send("NIGHT|" + if (isNightNow(prefs)) "1" else "0")
     }
 
     override fun onStatus(status: Protocol.GaugeStatus) {
@@ -162,6 +186,7 @@ class GaugeService : Service(), BleLink.Listener, LocationListener {
 
     override fun onLocationChanged(location: Location) {
         lastLocation = location
+        currentLatLon = location.latitude to location.longitude
         maybeWeather(location)
         val nav = builtInNav ?: return
         val update = nav.onLocation(location) ?: return
@@ -209,9 +234,11 @@ class GaugeService : Service(), BleLink.Listener, LocationListener {
                     if (route.excludeIgnored)
                         append(" · avoid options ignored by routing server")
                 }
+                routeGeometry = route.geometry
                 BleLink.sendAll(Protocol.routeLines(route.geometry))
+                lastRouteSentMs = System.currentTimeMillis()
                 lastLocation?.let { loc ->
-                    builtInNav?.onLocation(loc)?.let { sendNav(it, force = true) }
+                    builtInNav?.onLocation(loc)?.let { sendNav(it, true) }
                 }
             }
         }
@@ -219,6 +246,7 @@ class GaugeService : Service(), BleLink.Listener, LocationListener {
 
     private fun stopNavigation(sendClear: Boolean) {
         builtInNav = null
+        routeGeometry = emptyList()
         navActive = false
         routeSummary = ""
         lastNavLine = ""
@@ -226,10 +254,19 @@ class GaugeService : Service(), BleLink.Listener, LocationListener {
     }
 
     /** Dedupe + throttle NAV sends; speak turns once when close. */
-    fun sendNav(update: Protocol.NavUpdate, force: Boolean = false) {
+    fun sendNav(update: Protocol.NavUpdate, forceIn: Boolean = false) {
+        var force = forceIn
         val line = update.toLine()
         val now = System.currentTimeMillis()
-        if (!force && line == lastNavLine) return
+        // Keepalive: resend route + NAV every 10 s even if unchanged, so
+        // gauge stale-clear (30 s) never drops nav/map while stationary,
+        // and route geometry recovers after a BLE reconnect.
+        if (routeGeometry.isNotEmpty() && now - lastRouteSentMs > 10_000) {
+            BleLink.sendAll(Protocol.routeLines(routeGeometry))
+            lastRouteSentMs = now
+            force = true
+        }
+        if (!force && line == lastNavLine && now - lastNavSentMs < 10_000) return
         if (!force && now - lastNavSentMs < 1_000 && update.distM > 300) return
         lastNavLine = line
         lastNavSentMs = now
@@ -369,6 +406,7 @@ class GaugeService : Service(), BleLink.Listener, LocationListener {
         @Volatile var navActive = false
             private set
         @Volatile var routeSummary = ""
+        @Volatile var currentLatLon: Pair<Double, Double>? = null
             private set
         @Volatile var lastNavUpdate: Protocol.NavUpdate? = null
             private set
@@ -389,6 +427,22 @@ class GaugeService : Service(), BleLink.Listener, LocationListener {
         }
 
         /** Send a line to the gauge, starting the service if needed. */
+        /** Scheduled night check in Asia/Kuwait local time. Pure-ish. */
+        fun isNightNow(prefs: Prefs): Boolean {
+            fun mins(t: String): Int {
+                val parts = t.split(":")
+                return (parts.getOrNull(0)?.toIntOrNull() ?: 19) * 60 +
+                    (parts.getOrNull(1)?.toIntOrNull() ?: 0)
+            }
+            val cal = java.util.Calendar.getInstance(
+                java.util.TimeZone.getTimeZone("Asia/Kuwait"))
+            val now = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 +
+                cal.get(java.util.Calendar.MINUTE)
+            val start = mins(prefs.nightStart); val end = mins(prefs.nightEnd)
+            return if (start <= end) now >= start && now < end
+                   else now >= start || now < end
+        }
+
         fun sendLine(context: Context, line: String) {
             if (instance != null) BleLink.send(line)
             else {

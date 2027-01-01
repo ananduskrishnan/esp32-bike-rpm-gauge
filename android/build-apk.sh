@@ -44,7 +44,7 @@ fi
 "$BT/aapt2" link -o "$OUT/unsigned.apk" -I "$ANDROID_JAR" \
   --manifest "$MANIFEST" "$OUT/res.zip" \
   --min-sdk-version 26 --target-sdk-version 34 \
-  --version-code 7 --version-name 0.1.6
+  --version-code 8 --version-name 0.1.7
 (cd "$OUT" && zip -q unsigned.apk classes.dex)
 "$BT/zipalign" -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 if [ ! -f debug.keystore ]; then

@@ -105,3 +105,12 @@ App v0.1.6 (2027-01-01): UI overhaul + automatic firmware OTA.
 - Manifest/bin/APK Drive files are anyone-with-link readable so the
   app can fetch them without sign-in.
 - Unit tests 18/18 (manifest parse + version compare added).
+
+App v0.1.7 (2027-01-01): layout/theme/day-night fixes.
+- Exclusive pill chips replace RadioGroup (two options showed selected):
+  bottom left/right, theme Auto/Day/Night/Glass all visible, one selected.
+- Colour swatches wrap 4 per row, fit screen.
+- Day/night inverted fix: app now sends TIME (Asia/Kuwait) + NIGHT
+  schedule state on connect and every minute; gauge Auto was defaulting
+  dark with no time. Day = light high contrast, Night = dim dark.
+- Automatic APK self-update check on startup via manifest.

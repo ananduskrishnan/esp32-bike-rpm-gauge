@@ -113,35 +113,51 @@ object Ui {
         setOnCheckedChangeListener { _, v -> onChange(v) }
     }
 
-    /** Single-choice row of radio buttons; [options] are value to label. */
+    /**
+     * Single-choice pill chips, wrapped 3 per row so nothing runs off
+     * screen. Exactly one selected by construction (rebuilt on tap);
+     * RadioGroup left two options checked on the layout screen.
+     */
     fun radioGroup(ctx: Context, options: List<Pair<String, String>>,
-                   selected: String, onSelect: (String) -> Unit): RadioGroup {
-        val group = RadioGroup(ctx).apply { orientation = RadioGroup.HORIZONTAL }
-        var selectedId = -1
-        options.forEach { (value, label) ->
-            val rb = RadioButton(ctx).apply {
-                id = View.generateViewId()
-                text = label; textSize = 15f; setTextColor(TEXT)
-                buttonTintList = android.content.res.ColorStateList.valueOf(ACCENT)
-                tag = value
-                layoutParams = RadioGroup.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { rightMargin = dp(ctx, 8) }
+                   selected: String, onSelect: (String) -> Unit): LinearLayout {
+        val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        var current = selected
+        fun rebuild() {
+            box.removeAllViews()
+            options.chunked(if (options.size == 4) 2 else 3).forEach { rowOpts ->
+                val row = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                }
+                rowOpts.forEach { (value, label) ->
+                    val on = value == current
+                    val chip = TextView(ctx).apply {
+                        text = (if (on) "● " else "○ ") + label
+                        textSize = 14f
+                        setTextColor(if (on) ON_ACCENT else TEXT)
+                        gravity = Gravity.CENTER
+                        background = GradientDrawable().apply {
+                            cornerRadius = dp(ctx, 999).toFloat()
+                            setColor(if (on) ACCENT else SURFACE2)
+                        }
+                        setPadding(dp(ctx,8), dp(ctx,8), dp(ctx,8), dp(ctx,8))
+                        layoutParams = LinearLayout.LayoutParams(
+                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                        ).apply {
+                            rightMargin = dp(ctx,6); bottomMargin = dp(ctx,6)
+                        }
+                        setOnClickListener {
+                            if (current != value) {
+                                current = value; rebuild(); onSelect(value)
+                            }
+                        }
+                    }
+                    row.addView(chip)
+                }
+                box.addView(row)
             }
-            if (value == selected) selectedId = rb.id
-            group.addView(rb)
         }
-        // Check AFTER adding (pre-checked buttons are not tracked by the
-        // group, which left two options selected). Listener set after, so
-        // restoring state does not fire onSelect.
-        if (selectedId != -1) group.check(selectedId)
-        else if (group.childCount > 0) group.check(group.getChildAt(0).id)
-        group.setOnCheckedChangeListener { g, checkedId ->
-            val v = g.findViewById<View>(checkedId)?.tag as? String
-            if (v != null) onSelect(v)
-        }
-        return group
+        rebuild()
+        return box
     }
 
     fun seek(ctx: Context, min: Int, max: Int, value: Int,
