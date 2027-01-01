@@ -88,3 +88,20 @@ Binary patching policy (Anandu asked 2027-01-01):
 - Anything structural (logic, layout, protocol) = batched rebuild +
   OTA/flash. Small fixes queue and batch into one build per Anandu's
   rule; do not build for every small fix.
+
+v0.1.4 (2027-01-01): QR stayed after pairing — pairing success now leaves Pairing screen to Tachometer (loop guard + PAIR handler). Blocking fix, flashed once.
+
+v0.1.5 batch: QR-stay fix, theme radio, APK self-update, app map+search, map-not-showing keepalive, tach layout/font/lean, OBD label, settings reflect (brightness/arc/bottom), colour picker sliders, map readability, Liquid Glass theme, blue route+chevron heading-up, transport indicator in app.
+
+App v0.1.6 (2027-01-01): UI overhaul + automatic firmware OTA.
+- Top status bar fixed on every screen: Bluetooth/WiFi indicator,
+  gauge firmware version, live RPM/gear. Bottom dock with icons.
+  Teal/cyan dark cards, pill buttons.
+- Auto OTA: on gauge connect app asks firmware version over BLE,
+  checks Drive update-manifest.json by itself, downloads newer bin,
+  verifies size+SHA256, prompts parked confirm, sends OTA (WiFi,
+  BLE fallback), verifies version after reboot reconnect.
+  No manual bin download/pick needed. Manual pick kept as fallback.
+- Manifest/bin/APK Drive files are anyone-with-link readable so the
+  app can fetch them without sign-in.
+- Unit tests 18/18 (manifest parse + version compare added).

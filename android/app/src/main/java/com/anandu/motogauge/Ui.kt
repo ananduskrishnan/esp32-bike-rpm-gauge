@@ -19,15 +19,15 @@ import android.widget.TextView
 
 /** Small programmatic-UI helpers in the app's original dark style. */
 object Ui {
-    val BG: Int = Color.parseColor("#0B0E11")
-    val SURFACE: Int = Color.parseColor("#151A1F")
-    val SURFACE2: Int = Color.parseColor("#1E262E")
+    val BG: Int = Color.parseColor("#071417")
+    val SURFACE: Int = Color.parseColor("#0E2229")
+    val SURFACE2: Int = Color.parseColor("#14313B")
     val TEXT: Int = Color.parseColor("#F2F4F5")
     val MUTED: Int = Color.parseColor("#9AA7B1")
-    val ACCENT: Int = Color.parseColor("#FFC400")
-    val ACCENT2: Int = Color.parseColor("#35D0BA")
+    val ACCENT: Int = Color.parseColor("#2DD4BF")
+    val ACCENT2: Int = Color.parseColor("#22D3EE")
     val DANGER: Int = Color.parseColor("#FF5252")
-    val ON_ACCENT: Int = Color.parseColor("#141414")
+    val ON_ACCENT: Int = Color.parseColor("#04211D")
 
     fun dp(ctx: Context, v: Int): Int =
         (v * ctx.resources.displayMetrics.density).toInt()
@@ -62,7 +62,7 @@ object Ui {
     fun card(ctx: Context): LinearLayout = LinearLayout(ctx).apply {
         orientation = LinearLayout.VERTICAL
         background = GradientDrawable().apply {
-            cornerRadius = dp(ctx, 14).toFloat(); setColor(SURFACE)
+            cornerRadius = dp(ctx, 18).toFloat(); setColor(SURFACE); setStroke(dp(ctx,1), Color.parseColor("#1D4653"))
         }
         setPadding(dp(ctx, 14), dp(ctx, 12), dp(ctx, 14), dp(ctx, 12))
         layoutParams = LinearLayout.LayoutParams(
@@ -74,7 +74,7 @@ object Ui {
                onClick: () -> Unit): Button = Button(ctx).apply {
         this.text = text; textSize = 15f; isAllCaps = false
         background = GradientDrawable().apply {
-            cornerRadius = dp(ctx, 12).toFloat()
+            cornerRadius = dp(ctx, 999).toFloat()
             setColor(if (primary) ACCENT else SURFACE2)
         }
         setTextColor(if (primary) ON_ACCENT else TEXT)
@@ -117,18 +117,26 @@ object Ui {
     fun radioGroup(ctx: Context, options: List<Pair<String, String>>,
                    selected: String, onSelect: (String) -> Unit): RadioGroup {
         val group = RadioGroup(ctx).apply { orientation = RadioGroup.HORIZONTAL }
+        var selectedId = -1
         options.forEach { (value, label) ->
             val rb = RadioButton(ctx).apply {
+                id = View.generateViewId()
                 text = label; textSize = 15f; setTextColor(TEXT)
                 buttonTintList = android.content.res.ColorStateList.valueOf(ACCENT)
-                tag = value; isChecked = value == selected
+                tag = value
                 layoutParams = RadioGroup.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { rightMargin = dp(ctx, 8) }
             }
+            if (value == selected) selectedId = rb.id
             group.addView(rb)
         }
+        // Check AFTER adding (pre-checked buttons are not tracked by the
+        // group, which left two options selected). Listener set after, so
+        // restoring state does not fire onSelect.
+        if (selectedId != -1) group.check(selectedId)
+        else if (group.childCount > 0) group.check(group.getChildAt(0).id)
         group.setOnCheckedChangeListener { g, checkedId ->
             val v = g.findViewById<View>(checkedId)?.tag as? String
             if (v != null) onSelect(v)
@@ -160,4 +168,27 @@ object Ui {
             gravity = Gravity.CENTER_HORIZONTAL
             addView(view, LinearLayout.LayoutParams(dp(ctx, sizeDp), dp(ctx, sizeDp)))
         }
+
+    /** Teal-cyan gradient header band (top status area). */
+    fun gradientHeader(ctx: Context): LinearLayout = LinearLayout(ctx).apply {
+        orientation = LinearLayout.VERTICAL
+        background = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(Color.parseColor("#0F766E"), Color.parseColor("#0891B2")))
+        setPadding(dp(ctx,16), dp(ctx,12), dp(ctx,16), dp(ctx,10))
+    }
+
+    /** Small status pill for the top bar. */
+    fun pill(ctx: Context, text: String, ok: Boolean): TextView = TextView(ctx).apply {
+        this.text = text; textSize = 12f; setTextColor(Color.WHITE)
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        background = GradientDrawable().apply {
+            cornerRadius = dp(ctx,999).toFloat()
+            setColor(if (ok) Color.parseColor("#065F46") else Color.parseColor("#334155"))
+        }
+        setPadding(dp(ctx,10), dp(ctx,4), dp(ctx,10), dp(ctx,4))
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { rightMargin = dp(ctx,6); topMargin = dp(ctx,4) }
+    }
 }

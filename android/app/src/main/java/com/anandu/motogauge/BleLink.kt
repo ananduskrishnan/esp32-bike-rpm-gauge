@@ -42,11 +42,13 @@ object BleLink {
         fun onState(state: State, detail: String)
         fun onStatus(status: Protocol.GaugeStatus)
         fun onLineSent(line: String) {}
+        fun onLine(line: String) {}
     }
 
     @Volatile var state: State = State.IDLE
         private set
     @Volatile var lastStatus: Protocol.GaugeStatus? = null
+    @Volatile var lastFwVersion: String? = null
         private set
     @Volatile var connectedAddress: String? = null
         private set
@@ -284,6 +286,14 @@ object BleLink {
     private fun handleStatusBytes(ch: BluetoothGattCharacteristic, value: ByteArray?) {
         if (ch.uuid != Protocol.STATUS_CHAR_UUID || value == null) return
         val line = String(value, Charsets.UTF_8).trim()
+        if (line.startsWith("OTA|VER|")) {
+            lastFwVersion = line.removePrefix("OTA|VER|").trim()
+        }
+        if (line.startsWith("OTA|")) {
+            val copy = synchronized(listeners) { listeners.toList() }
+            main.post { copy.forEach { it.onLine(line) } }
+            if (!line.startsWith("ST|")) return
+        }
         val parsed = Protocol.parseStatus(line) ?: return
         lastStatus = parsed
         val copy = synchronized(listeners) { listeners.toList() }

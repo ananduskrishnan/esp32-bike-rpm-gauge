@@ -22,6 +22,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import android.text.Editable
+import android.text.TextWatcher
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.MediaStore
@@ -59,6 +61,11 @@ class MainActivity : Activity(), BleLink.Listener {
     private var otaProgress: ProgressBar? = null
     private var otaRelease: Ota.Release? = null
     private var otaVersionBefore: String? = null
+    // Auto-OTA + top status bar state
+    private var topStatus: LinearLayout? = null
+    private var autoOtaCheckedFor: String? = null
+    private var autoOtaBusy = false
+    private var pendingVerifyVersion: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -74,6 +81,7 @@ class MainActivity : Activity(), BleLink.Listener {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
             isFillViewport = true
         }
+        root.addView(topBar())
         root.addView(scroll)
         root.addView(tabBar())
         setContentView(root)
@@ -107,8 +115,9 @@ class MainActivity : Activity(), BleLink.Listener {
                 Ui.dp(this@MainActivity, 4), Ui.dp(this@MainActivity, 6))
         }
         listOf(
-            "home" to "Home", "nav" to "Navigate", "layout" to "Layout",
-            "obd" to "OBD2", "settings" to "Settings"
+            "home" to "⌂\nHome", "nav" to "➤\nNavigate",
+            "layout" to "◉\nLayout", "obd" to "▦\nOBD2",
+            "settings" to "⚙\nSettings"
         ).forEach { (key, label) ->
             val b = Button(this).apply {
                 text = label; textSize = 13f; isAllCaps = false
@@ -122,6 +131,114 @@ class MainActivity : Activity(), BleLink.Listener {
             bar.addView(b)
         }
         return bar
+    }
+
+
+    /** Fixed top status: transport, gauge firmware, OBD, live RPM/gear. */
+    private fun topBar(): LinearLayout {
+        val head = Ui.gradientHeader(this)
+        val title = TextView(this).apply {
+            text = "MotoGauge"; textSize = 20f; setTextColor(Color.WHITE)
+            typeface = android.graphics.Typeface.create(
+                android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+        }
+        head.addView(title)
+        topStatus = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        head.addView(topStatus)
+        refreshTopBar()
+        return head
+    }
+
+    private fun refreshTopBar() {
+        val bar = topStatus ?: return
+        bar.removeAllViews()
+        val bt = BleLink.state == BleLink.State.CONNECTED
+        bar.addView(Ui.pill(this,
+            if (bt) "Bluetooth connected" else "Bluetooth off", bt))
+        bar.addView(Ui.pill(this, "WiFi: OTA only", false))
+        BleLink.lastFwVersion?.let {
+            bar.addView(Ui.pill(this, "Gauge $it", true))
+        }
+        BleLink.lastStatus?.let { st ->
+            bar.addView(Ui.pill(this,
+                "RPM ${st.rpm ?: "--"} · ${st.gear}", st.obdConnected))
+        }
+    }
+
+    /**
+     * Automatic firmware OTA: on gauge connect, ask its version over BLE,
+     * check the Drive manifest, download a newer bin by itself, prompt
+     * parked confirm, send OTA, verify version after reboot reconnect.
+     */
+    private fun maybeAutoOta() {
+        if (autoOtaBusy || BleLink.state != BleLink.State.CONNECTED) return
+        GaugeService.sendLine(this, "OTA|VERSION")
+        main.postDelayed({
+            val current = BleLink.lastFwVersion
+            if (current != null && current == autoOtaCheckedFor) return@postDelayed
+            if (autoOtaBusy) return@postDelayed
+            autoOtaBusy = true
+            io.execute {
+                try {
+                    val manifest = Ota.fetchManifest()
+                    if (manifest == null) return@execute
+                    autoOtaCheckedFor = current
+                    // Post-reboot verification of a just-sent update.
+                    pendingVerifyVersion?.let { expected ->
+                        if (current != null &&
+                            AppUpdate.compareVersions(current, expected) >= 0) {
+                            pendingVerifyVersion = null
+                            main.post { toast("Gauge updated to $current ✓") }
+                        }
+                    }
+                    if (!Ota.isNewer(manifest.fwVersion, current)) return@execute
+                    val bytes = Ota.download(manifest.fwUrl) { pct ->
+                        main.post { otaProgress?.progress = pct
+                            otaStatus?.text =
+                                "Downloading firmware ${manifest.fwVersion}… $pct%" }
+                    }
+                    if (manifest.fwSize > 0 && bytes.size.toLong() != manifest.fwSize)
+                        throw Exception("firmware size mismatch")
+                    if (manifest.fwSha256.isNotEmpty() &&
+                        !Ota.sha256(bytes).equals(manifest.fwSha256, true))
+                        throw Exception("firmware hash mismatch, not sending")
+                    main.post {
+                        AlertDialog.Builder(this)
+                            .setTitle("Firmware ${manifest.fwVersion} ready")
+                            .setMessage("Gauge is on ${current ?: "unknown"}. " +
+                                "Update downloaded and verified. " +
+                                "Park the bike, keep gauge powered, " +
+                                "then tap Update. Gauge reboots; bad " +
+                                "firmware rolls back automatically.")
+                            .setPositiveButton("Update now") { _, _ ->
+                                pendingVerifyVersion = manifest.fwVersion
+                                io.execute {
+                                    try { runOta(bytes, manifest.fwVersion) }
+                                    catch (e: Exception) {
+                                        main.post { toast(
+                                            "OTA failed: " + e.message) }
+                                    } finally { autoOtaBusy = false }
+                                }
+                            }
+                            .setNegativeButton("Later") { _, _ ->
+                                autoOtaBusy = false
+                            }
+                            .setOnCancelListener { autoOtaBusy = false }
+                            .show()
+                    }
+                    return@execute
+                } catch (e: Exception) {
+                    main.post { otaStatus?.text =
+                        "Auto update check failed: " + e.message }
+                } finally {
+                    // Dialog path clears the flag; other paths clear here
+                    // only when no dialog is waiting (checked via status).
+                    if (pendingVerifyVersion == null) autoOtaBusy = false
+                }
+            }
+        }, 1200)
     }
 
     private fun showSection(name: String) {
@@ -140,7 +257,7 @@ class MainActivity : Activity(), BleLink.Listener {
         scroll.scrollTo(0, 0)
         // Recolour tabs.
         val root = scroll.parent as ViewGroup
-        val bar = root.getChildAt(1) as ViewGroup
+        val bar = root.getChildAt(2) as ViewGroup
         for (i in 0 until bar.childCount) {
             val b = bar.getChildAt(i) as Button
             b.setTextColor(
@@ -209,7 +326,7 @@ class MainActivity : Activity(), BleLink.Listener {
         val st = statusText ?: return
         val stateLabel = when (BleLink.state) {
             BleLink.State.CONNECTED ->
-                "● Connected to gauge ${BleLink.connectedAddress ?: ""}"
+                "● Bluetooth connected to gauge (WiFi only during OTA)"
             BleLink.State.SCANNING -> "◌ Looking for gauge…"
             BleLink.State.CONNECTING -> "◌ Connecting…"
             BleLink.State.BT_OFF -> "✕ Bluetooth is off"
@@ -238,10 +355,27 @@ class MainActivity : Activity(), BleLink.Listener {
     }
 
     override fun onState(state: BleLink.State, detail: String) {
+        refreshTopBar()
         if (section == "home") updateHomeStatus()
+        if (state == BleLink.State.CONNECTED) maybeAutoOta()
+    }
+
+    override fun onLine(line: String) {
+        refreshTopBar()
+        if (line.startsWith("OTA|VER|")) {
+            val v = line.removePrefix("OTA|VER|").trim()
+            pendingVerifyVersion?.let { expected ->
+                if (AppUpdate.compareVersions(v, expected) >= 0) {
+                    pendingVerifyVersion = null
+                    toast("Gauge updated to $v ✓")
+                    otaStatus?.text = "Updated and verified: gauge on $v."
+                }
+            }
+        }
     }
 
     override fun onStatus(status: Protocol.GaugeStatus) {
+        refreshTopBar()
         if (section == "home") updateHomeStatus()
     }
 
@@ -369,6 +503,87 @@ class MainActivity : Activity(), BleLink.Listener {
             val dest = Ui.input(this, "Destination (place name or lat,lon)")
             val stop = Ui.input(this, "Add a stop (optional)")
             col.addView(dest)
+            val results = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL }
+            col.addView(results)
+            val map = MapView(this)
+            map.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 320))
+            GaugeService.currentLatLon?.let {
+                map.myLat = it.first; map.myLon = it.second
+                map.centerOn(it.first, it.second)
+            }
+            map.onTapDest = { la, lo ->
+                dest.setText(String.format(java.util.Locale.US, "%.5f,%.5f", la, lo))
+                toast("Destination set from map")
+            }
+            col.addView(map)
+            col.addView(Ui.body(this,
+                "Tap map to set destination, drag to pan. " +
+                "Search shows place suggestions as you type.", muted = true))
+            var searchSeq = 0
+            dest.addTextChangedListener(object : TextWatcher {
+                override fun afterTextChanged(t: Editable?) {
+                    val q = t?.toString()?.trim() ?: ""
+                    if (q.length < 3 || OsrmClient.parseLatLon(q) != null) {
+                        results.removeAllViews(); return
+                    }
+                    val seq = ++searchSeq
+                    main.postDelayed({
+                        if (seq != searchSeq) return@postDelayed
+                        io.execute {
+                            val places = OsrmClient.searchPlaces(q)
+                            main.post {
+                                if (seq != searchSeq) return@post
+                                results.removeAllViews()
+                                places.forEach { place ->
+                                    results.addView(Ui.button(this@MainActivity, place.name) {
+                                        dest.setText(String.format(
+                                            java.util.Locale.US, "%.5f,%.5f",
+                                            place.lat, place.lon))
+                                        map.destLat = place.lat
+                                        map.destLon = place.lon
+                                        map.centerOn(place.lat, place.lon)
+                                        results.removeAllViews()
+                                    })
+                                }
+                            }
+                        }
+                    }, 600)
+                }
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            })
+            val routeCard = Ui.body(this, "Route: search or tap map, " +
+                "preview, then Start navigation sends it to the gauge.",
+                muted = true)
+            col.addView(routeCard)
+            col.addView(Ui.button(this, "Preview route on map") {
+                val start = GaugeService.currentLatLon
+                if (start == null) { toast("Waiting for GPS fix"); return@button }
+                val q = dest.text.toString().trim()
+                if (q.isEmpty()) { toast("Enter or tap a destination"); return@button }
+                toast("Finding route…")
+                io.execute {
+                    val place = OsrmClient.searchPlace(q)
+                    val route = place?.let {
+                        OsrmClient.route(listOf(start, it.lat to it.lon),
+                            OsrmClient.Preference.FASTEST, false, false) }
+                    main.post {
+                        if (place == null || route == null) {
+                            toast("Route preview failed"); return@post
+                        }
+                        map.destLat = place.lat; map.destLon = place.lon
+                        map.myLat = start.first; map.myLon = start.second
+                        map.route = route.geometry; map.fitRoute()
+                        routeCard.text = String.format(java.util.Locale.US,
+                            "Route: %.1f km · %d min to %s. " +
+                            "Tap Start navigation to send to gauge.",
+                            route.distanceM / 1000,
+                            (route.durationS / 60).toInt(), place.name)
+                    }
+                }
+            })
             col.addView(stop)
             var preference = "fastest"
             col.addView(Ui.radioGroup(this,
@@ -498,7 +713,15 @@ class MainActivity : Activity(), BleLink.Listener {
         col.addView(swatchRow(prefs.arcColor) { hex ->
             prefs.arcColor = hex; applySetting("arccolor", hex); refreshPreview()
         })
-        val hexInput = Ui.input(this, "Custom hex RRGGBB (applies to arrow)")
+        col.addView(Ui.body(this, "Arrow hue", muted = true))
+        col.addView(Ui.seek(this, 0, 360, 45) { hue ->
+            val hex = hueHex(hue); prefs.arrowColor = hex
+            applySetting("arrowcolor", hex); refreshPreview() })
+        col.addView(Ui.body(this, "Arc hue", muted = true))
+        col.addView(Ui.seek(this, 0, 360, 190) { hue ->
+            val hex = hueHex(hue); prefs.arcColor = hex
+            applySetting("arccolor", hex); refreshPreview() })
+        val hexInput = Ui.input(this, "Advanced: custom hex RRGGBB (arrow)")
         col.addView(hexInput)
         col.addView(Ui.button(this, "Apply custom arrow colour") {
             val hex = hexInput.text.toString().trim().removePrefix("#").uppercase()
@@ -535,6 +758,10 @@ class MainActivity : Activity(), BleLink.Listener {
         return row
     }
 
+    private fun hueHex(hue: Int): String {
+        val c = Color.HSVToColor(floatArrayOf(hue.toFloat(), 1f, 1f))
+        return String.format("%06X", c and 0xFFFFFF)
+    }
     private fun parseColorOr(hex: String, fallback: Int): Int = try {
         Color.parseColor("#$hex")
     } catch (_: Exception) { fallback }
@@ -676,7 +903,7 @@ class MainActivity : Activity(), BleLink.Listener {
         })
         col.addView(Ui.body(this, "Theme", muted = true))
         col.addView(Ui.radioGroup(this,
-            listOf("auto" to "Auto", "day" to "Day", "night" to "Night"),
+            listOf("auto" to "Auto", "day" to "Day", "night" to "Night", "glass" to "Glass"),
             prefs.theme) {
             prefs.theme = it; applySetting("theme", it)
         })
@@ -705,9 +932,11 @@ class MainActivity : Activity(), BleLink.Listener {
         })
 
         col.addView(Ui.heading(this, "FIRMWARE UPDATE (OTA)"))
-        otaStatus = Ui.body(this, "Gauge firmware version: tap Check. " +
-            "Update sends over WiFi; if the new firmware fails to boot, " +
-            "the gauge rolls back to the previous version automatically.",
+        otaStatus = Ui.body(this,
+            "Automatic: on connect the app checks for new firmware, " +
+            "downloads it, and asks you to confirm while parked. " +
+            "Gauge: " + (BleLink.lastFwVersion ?: "connect to see version") +
+            ". Bad firmware rolls back automatically.",
             muted = true)
         col.addView(otaStatus)
         otaProgress = ProgressBar(this, null,
@@ -716,8 +945,8 @@ class MainActivity : Activity(), BleLink.Listener {
             progressTintList = android.content.res.ColorStateList.valueOf(Ui.ACCENT)
         }
         col.addView(otaProgress)
-        col.addView(Ui.button(this, "Check GitHub for update") {
-            otaStatus?.text = "Checking GitHub release…"
+        col.addView(Ui.button(this, "Check for firmware update now") {
+            otaStatus?.text = "Checking update manifest…"; maybeAutoOta()
             io.execute {
                 try {
                     GaugeService.sendLine(this, Protocol.set("transport", "wifi"))
@@ -760,6 +989,61 @@ class MainActivity : Activity(), BleLink.Listener {
             }
             @Suppress("DEPRECATION")
             startActivityForResult(intent, REQ_PICK_BIN)
+        })
+
+        col.addView(Ui.heading(this, "APP UPDATE"))
+        val appStatus = Ui.body(this, "MotoGauge app v" +
+            AppUpdate.currentVersion(this) +
+            ". Update downloads the APK and Android asks you to confirm " +
+            "install. Nothing installs silently.", muted = true)
+        col.addView(appStatus)
+        fun downloadAndInstall(url: String, label: String) {
+            if (AppUpdate.needsInstallPermission(this)) {
+                toast("Allow installs from MotoGauge, then tap again")
+                startActivity(AppUpdate.installPermissionIntent(this)); return
+            }
+            appStatus.text = "Downloading $label…"
+            io.execute {
+                try {
+                    val apk = AppUpdate.download(this, url) { pct ->
+                        main.post { appStatus.text = "Downloading… $pct%" } }
+                    main.post {
+                        appStatus.text = "Downloaded. Confirm install on screen."
+                        AppUpdate.promptInstall(this, apk)
+                    }
+                } catch (e: Exception) {
+                    main.post { appStatus.text = "App update failed: " + e.message }
+                }
+            }
+        }
+        col.addView(Ui.button(this, "Check for app update") {
+            appStatus.text = "Checking GitHub release…"
+            io.execute {
+                try {
+                    val rel = AppUpdate.checkLatestRelease()
+                    main.post {
+                        when {
+                            rel == null -> appStatus.text =
+                                "No APK in latest GitHub release yet. " +
+                                "Use Drive download below."
+                            AppUpdate.compareVersions(rel.tag,
+                                AppUpdate.currentVersion(this)) > 0 -> {
+                                appStatus.text = "Update " + rel.tag +
+                                    " available (" + (rel.size / 1024) + " KB)."
+                                downloadAndInstall(rel.apkUrl, rel.tag)
+                            }
+                            else -> appStatus.text = "App is up to date (" +
+                                AppUpdate.currentVersion(this) + ")."
+                        }
+                    }
+                } catch (e: Exception) {
+                    main.post { appStatus.text = "Check failed: " + e.message +
+                        " Use Drive download below." }
+                }
+            }
+        })
+        col.addView(Ui.button(this, "Download latest app from Drive") {
+            downloadAndInstall(AppUpdate.DRIVE_APK_URL, "Drive APK")
         })
 
         col.addView(Ui.heading(this, "PHONE"))

@@ -19,6 +19,53 @@ import java.security.MessageDigest
  */
 object Ota {
     const val REPO = "ananduskrishnan/esp32-bike-rpm-gauge"
+    /** Stable Drive manifest: app checks this by itself on connect. */
+    const val MANIFEST_URL =
+        "https://drive.google.com/uc?id=1Ez1wf_18o6z5-P8V9lIXApPou8PhOl3r&export=download"
+    data class Manifest(val fwVersion: String, val fwUrl: String,
+                        val fwSize: Long, val fwSha256: String,
+                        val appVersion: String, val appUrl: String)
+
+    /** Pure manifest parser (no org.json, host-testable). */
+    fun parseManifest(json: String): Manifest? {
+        fun str(key: String, from: Int = 0): String? =
+            Regex("\"" + key + "\"\\s*:\\s*\"([^\"]*)\"")
+                .find(json, from)?.groupValues?.get(1)
+        fun num(key: String, from: Int = 0): Long =
+            Regex("\"" + key + "\"\\s*:\\s*(\\d+)")
+                .find(json, from)?.groupValues?.get(1)?.toLongOrNull() ?: 0
+        val fwAt = json.indexOf("\"firmware\"")
+        if (fwAt < 0) return null
+        val appAt = json.indexOf("\"app\"")
+        val version = str("version", fwAt) ?: return null
+        val url = str("url", fwAt) ?: return null
+        return Manifest(version, url, num("size", fwAt),
+            str("sha256", fwAt) ?: "",
+            if (appAt >= 0) str("version", appAt) ?: "" else "",
+            if (appAt >= 0) str("url", appAt) ?: "" else "")
+    }
+
+    fun fetchManifest(): Manifest? {
+        var u = MANIFEST_URL
+        repeat(5) {
+            val conn = URL(u).openConnection() as HttpURLConnection
+            conn.setRequestProperty("User-Agent", "MotoGauge")
+            conn.instanceFollowRedirects = false
+            conn.connectTimeout = 15000; conn.readTimeout = 15000
+            val code = conn.responseCode
+            if (code in 300..399) {
+                u = conn.getHeaderField("Location") ?: return null
+                return@repeat
+            }
+            if (code != 200) return null
+            return parseManifest(conn.inputStream.bufferedReader().readText())
+        }
+        return null
+    }
+
+    /** True when [latest] is newer than [current]. Pure, unit-tested. */
+    fun isNewer(latest: String, current: String?): Boolean =
+        current == null || AppUpdate.compareVersions(latest, current) > 0
     data class Release(val tag: String, val binName: String, val binUrl: String, val size: Long)
 
     fun checkLatestRelease(): Release? {
@@ -42,9 +89,24 @@ object Ota {
     }
 
     fun download(url: String, onProgress: (Int) -> Unit): ByteArray {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.setRequestProperty("User-Agent", "MotoGauge")
-        conn.connectTimeout = 15000; conn.readTimeout = 30000
+        var u = url
+        repeat(5) {
+            val c = URL(u).openConnection() as HttpURLConnection
+            c.setRequestProperty("User-Agent", "MotoGauge")
+            c.instanceFollowRedirects = false
+            c.connectTimeout = 15000; c.readTimeout = 30000
+            val code = c.responseCode
+            if (code in 300..399) {
+                u = c.getHeaderField("Location") ?: throw Exception("redirect without location")
+                return@repeat
+            }
+            if (code != 200) throw Exception("HTTP $code")
+            return downloadFrom(c, onProgress)
+        }
+        throw Exception("too many redirects")
+    }
+
+    private fun downloadFrom(conn: HttpURLConnection, onProgress: (Int) -> Unit): ByteArray {
         val total = conn.contentLengthLong
         conn.inputStream.use { input ->
             val out = java.io.ByteArrayOutputStream()
