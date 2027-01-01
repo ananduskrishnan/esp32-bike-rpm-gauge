@@ -1,4 +1,4 @@
-// ESP32 Bike RPM Gauge v0.1.1
+// ESP32 Bike RPM Gauge v0.1.2
 // Tachometer + phone navigation for 2023 Royal Enfield Scram 411.
 // ESP32-S3 N16R8 + GC9A01 240x240 (same physical board/wiring as radio:
 // SCL12 SDA11 CS10 DC9 RST8, LovyanGFX SPI2). RPM: BLE ELM327 OBD2 or
@@ -454,26 +454,31 @@ static void drawInterrupt(uint32_t now){
   (void)now;
 }
 static void qrDraw(esp_qrcode_handle_t qr){
+  // Big integer-scaled modules only (no interpolation/fractional scale):
+  // the old 110px box gave ~2px modules that merged on the panel/camera.
   int modules=esp_qrcode_get_size(qr);
-  int scale=110/(modules+8); if(scale<1) scale=1;
-  int px=(modules+8)*scale, x0=120-px/2, y0=86-px/2;
-  spr.fillRect(x0,y0,px,px,spr.color565(255,255,255));
+  QrLayout q=qrLayout(modules,140);
+  int x0=120-q.totalPx/2, y0=90-q.totalPx/2;
+  spr.fillRect(x0,y0,q.totalPx,q.totalPx,spr.color565(255,255,255));
   for(int y=0;y<modules;y++) for(int x=0;x<modules;x++)
     if(esp_qrcode_get_module(qr,x,y))
-      spr.fillRect(x0+(x+4)*scale,y0+(y+4)*scale,scale,scale,0x0000);
+      spr.fillRect(x0+(x+q.quietModules)*q.scale,
+                   y0+(y+q.quietModules)*q.scale,
+                   q.scale,q.scale,spr.color565(0,0,0));
 }
 static void drawPairing(){
+  // QR + PIN number only, no text. Short payload (addr|pin, accepted by
+  // companion QrPairing) keeps QR version/module count low so modules
+  // stay large: 24 chars at ECC-M is version 2 (25 modules, 4px each, 132px total).
   Pal p=pal(); spr.fillScreen(C(p.bg));
   String mac=NimBLEDevice::getAddress().toString().c_str(); mac.toUpperCase();
-  String payload="bikegauge://pair?addr="+mac+"&pin="+pairPin;
+  String payload=mac+"|"+pairPin;
   esp_qrcode_config_t qc=ESP_QRCODE_CONFIG_DEFAULT();
-  qc.display_func=qrDraw; qc.max_qrcode_version=6;
+  qc.display_func=qrDraw; qc.max_qrcode_version=4;
   qc.qrcode_ecc_level=ESP_QRCODE_ECC_MED;
-  bool ok=esp_qrcode_generate(&qc,payload.c_str())==ESP_OK;
-  centerText(ok?"SCAN OR PIN":"PAIR",26,&fonts::DejaVu18,p.muted);
+  esp_qrcode_generate(&qc,payload.c_str());
   centerText(String(pairPin).substring(0,3)+" "+String(pairPin).substring(3),
-             168,&fonts::DejaVu40,p.amber);
-  centerText("in app",200,&fonts::DejaVu18,p.muted);
+             192,&fonts::DejaVu40,p.fg);
 }
 static void drawOta(){
   Pal p=pal(); spr.fillScreen(C(p.bg));

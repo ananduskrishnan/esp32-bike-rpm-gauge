@@ -1,4 +1,4 @@
-# BikeGauge BLE protocol v0.1.1
+# BikeGauge BLE protocol v0.1.2
 
 Gauge is BLE peripheral `BikeGauge` and BLE central to ELM327 at the same time.
 
@@ -43,7 +43,7 @@ ST|rpm|coolant_c|engine_c|volts|obd_connected|gear
 -999 / -1 = no data. Gear 0 = neutral, -1 = unknown.
 
 ## Pairing QR
-`bikegauge://pair?addr=AA:BB:CC:DD:EE:FF&pin=123456`
+`AA:BB:CC:DD:EE:FF|123456` (short payload keeps QR modules large; app also accepts the `bikegauge://pair?...` form)
 PIN is regenerated each boot until paired; token/PIN accepted via PAIR|.
 
 ## Connectivity model (Android Auto-like)
@@ -74,7 +74,7 @@ local .bin, then send to gauge over WiFi. Flow: app sends
 `SET|transport=wifi` over BLE, gauge starts SoftAP `BikeGauge`, phone
 joins it, TCP `192.168.4.1:8766`:
 ```
-OTA|VERSION            -> OTA|VER|0.1.1
+OTA|VERSION            -> OTA|VER|0.1.2
 OTA|BEGIN|size|sha256hex|version -> OTA|READY   (or OTA|ERR|reason)
 <raw bin bytes, exactly size>
 OTA|END                -> OTA|OK|version     (or OTA|ERR|reason)

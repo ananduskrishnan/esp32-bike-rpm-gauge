@@ -1,4 +1,4 @@
-// ESP32 Bike RPM Gauge v0.1.1 - pure logic (host-testable, no Arduino deps)
+// ESP32 Bike RPM Gauge v0.1.2 - pure logic (host-testable, no Arduino deps)
 #pragma once
 #include <cstdint>
 #include <cstring>
@@ -459,6 +459,21 @@ inline bool parseAlertLine(const std::string& raw, Alert& out) {
   return false;
 }
 
+
+// ---------- Pairing QR layout ----------
+// Integer module scaling only: fractional scaling merges modules on the
+// 240x240 panel and makes the code unscannable. Quiet zone is the QR
+// standard 4 modules on every side, included in totalPx.
+struct QrLayout { int scale; int quietModules; int totalPx; };
+inline QrLayout qrLayout(int modules, int maxPx) {
+  QrLayout q{1, 4, 0};
+  if (modules <= 0 || maxPx <= 0) return q;
+  int cells = modules + 2 * q.quietModules;
+  q.scale = maxPx / cells;
+  if (q.scale < 1) q.scale = 1;
+  q.totalPx = cells * q.scale;
+  return q;
+}
 
 // ---------- OTA update (pure state/validation, host-testable) ----------
 inline bool parseVersion(const std::string& v, int out[3]) {

@@ -1,3 +1,17 @@
+ESP32 Bike RPM Gauge v0.1.2
+Hardware photo fix (2027-01-01): pairing QR modules merged /
+unscannable, and no text wanted on pairing screen.
+
+- Pairing screen: QR + PIN number only (SCAN OR PIN / in app removed).
+- QR payload shortened to addr|pin (companion already accepts it),
+  ECC-M version 2 (25 modules) instead of long URL payload.
+- QR rendered big: integer 4px modules, 4-module quiet zone,
+  132px total in 140px box (corners inside round display), black on white, no fractional scaling.
+- Host QR decode test added (tests/QrDecodeTest.java, ZXing):
+  renders exact firmware geometry and decodes it back.
+Flash: app-only bin at 0x10000, DO NOT erase (keeps settings).
+OTA from v0.1.1 onwards; partition table already on device.
+
 ESP32 Bike RPM Gauge v0.1.1
 Hardware photo fix (2027-01-01): pairing screen bottom text was
 clipped outside the round display.

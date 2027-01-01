@@ -1,4 +1,4 @@
-// ESP32 Bike RPM Gauge v0.1.1 - extended host tests
+// ESP32 Bike RPM Gauge v0.1.2 - extended host tests
 #include "../include/gauge_logic.h"
 #include <cstdio>
 #include <cmath>
@@ -33,7 +33,7 @@ int main(){
   CHECK(boxInsideCircle(60,60,120,40));
   CHECK(!boxInsideCircle(0,0,240,240));
   CHECK(!boxInsideCircle(10,10,50,20));
-  // v0.1.1 round-clip regressions (240x240, r=117 safe circle):
+  // v0.1.2 round-clip regressions (240x240, r=117 safe circle):
   // pairing bottom "in app" box, map ETA box, interrupt label box.
   CHECK(boxInsideCircle(85,191,70,18));
   CHECK(!boxInsideCircle(35,199,170,18));  // old clipped pairing line
@@ -85,26 +85,37 @@ int main(){
   {
     std::string sha(64,'a');
     OtaSession o;
-    CHECK(o.begin(1000,sha,"v0.1.2","v0.1.1",0x400000,false));
+    CHECK(o.begin(1000,sha,"v0.1.2","v0.1.2",0x400000,false));
     CHECK(o.acceptChunk(400) && o.percent()==40);
     CHECK(!o.acceptChunk(700));            // overflow -> Failed
     CHECK(o.state==OtaState::Failed);
     OtaSession o2;
-    CHECK(!o2.begin(1000,sha,"v0.1.2","v0.1.1",0x400000,true));   // riding
-    CHECK(!o2.begin(0,sha,"v0.1.2","v0.1.1",0x400000,false));     // size 0
-    CHECK(!o2.begin(0x400001,sha,"v0.1.2","v0.1.1",0x400000,false)); // too big
-    CHECK(!o2.begin(1000,"xyz","v0.1.2","v0.1.1",0x400000,false));   // bad hash
-    CHECK(!o2.begin(1000,sha,"v0.1.0","v0.1.1",0x400000,false));     // downgrade
-    CHECK(!o2.begin(1000,sha,"banana","v0.1.1",0x400000,false));     // bad version
-    CHECK(o2.begin(1000,sha,"v0.1.1","v0.1.1",0x400000,false));      // reinstall ok
+    CHECK(!o2.begin(1000,sha,"v0.1.2","v0.1.2",0x400000,true));   // riding
+    CHECK(!o2.begin(0,sha,"v0.1.2","v0.1.2",0x400000,false));     // size 0
+    CHECK(!o2.begin(0x400001,sha,"v0.1.2","v0.1.2",0x400000,false)); // too big
+    CHECK(!o2.begin(1000,"xyz","v0.1.2","v0.1.2",0x400000,false));   // bad hash
+    CHECK(!o2.begin(1000,sha,"v0.1.0","v0.1.2",0x400000,false));     // downgrade
+    CHECK(!o2.begin(1000,sha,"banana","v0.1.2",0x400000,false));     // bad version
+    CHECK(o2.begin(1000,sha,"v0.1.2","v0.1.2",0x400000,false));      // reinstall ok
     CHECK(o2.acceptChunk(1000));
     CHECK(!o2.finish(false));              // hash mismatch
     OtaSession o3;
-    CHECK(o3.begin(10,sha,"1.0.0","v0.1.1",0x400000,false));
+    CHECK(o3.begin(10,sha,"1.0.0","v0.1.2",0x400000,false));
     CHECK(o3.acceptChunk(10) && o3.finish(true));
     CHECK(o3.state==OtaState::ReadyReboot && o3.percent()==100);
     CHECK(compareVersion("v0.2.0","v0.1.9")==1);
     CHECK(isSha256Hex(sha) && !isSha256Hex(std::string(63,'a')));
+  }
+  // Pairing QR layout: integer scale, 4-module quiet zone, big modules.
+  // Short addr|pin payload at ECC-M = version 2 = 25 modules.
+  {
+    QrLayout q=qrLayout(25,140);
+    CHECK(q.quietModules==4 && q.scale==4 && q.totalPx==132);
+    CHECK(q.totalPx<=140 && boxInsideCircle(120-q.totalPx/2,90-q.totalPx/2,q.totalPx,q.totalPx));
+    QrLayout q2=qrLayout(33,140);  // version 4 fallback still >=3px
+    CHECK(q2.scale==3 && q2.totalPx==123);
+    QrLayout q3=qrLayout(0,156);
+    CHECK(q3.scale==1 && q3.totalPx==0);
   }
   std::printf("host_test2: %d passed, %d failed\n",g_pass,g_fail);
   return g_fail?1:0;
