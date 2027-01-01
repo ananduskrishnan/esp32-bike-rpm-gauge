@@ -58,17 +58,13 @@
             android:exported="false"
             android:foregroundServiceType="connectedDevice|location" />
 
-        <!-- Reads Google Maps / Waze navigation notifications (user must grant
-             notification access in system settings; see README). -->
-        <service
-            android:name=".NavNotificationListener"
-            android:exported="false"
-            android:label="@string/app_name"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
+        <!-- NOTE: NavNotificationListener is intentionally NOT declared here.
+             Declaring a NotificationListenerService makes Google Play Protect
+             hard-block sideloaded installs ("can request access to sensitive
+             data"). The default APK is Play-Protect-safe: built-in routing
+             works fully; Google Maps / Waze notification reading needs the
+             opt-in listener variant (build-apk.sh WITH_NOTIFICATION_LISTENER=1,
+             install via ADB). See android/README.md. -->
 
         <receiver
             android:name=".BootReceiver"

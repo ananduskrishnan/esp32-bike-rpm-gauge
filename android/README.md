@@ -48,9 +48,21 @@ First-run checklist on the phone:
    (it scans for the BLE service; after pairing it connects by address).
 3. Pairing: scan the gauge QR code (accepted formats below) or tap
    **Enter PIN**. The PIN is stored and re-sent (`PAIR|pin`) on connect.
-4. For Google Maps / Waze source: Navigate tab → pick the source → tap
-   **Grant notification access** and enable BikeGauge in system settings.
-   Then start navigation in Maps/Waze as usual.
+4. Google Maps / Waze source needs notification access. The default APK
+   deliberately does **not** declare a notification listener: Google Play
+   Protect hard-blocks sideloaded apps that do ("can request access to
+   sensitive data", no Install-anyway button). The default build installs
+   normally and built-in routing works fully; the Navigate tab explains
+   this when Maps/Waze is selected. To enable Maps/Waze reading, build
+   the opt-in variant and install it via ADB (which bypasses the block):
+   `WITH_NOTIFICATION_LISTENER=1 ./build-apk.sh` then
+   `adb install -r BikeGauge.apk`, then Navigate tab → pick the source →
+   **Grant notification access** → enable BikeGauge. If Android greys the
+   toggle out (restricted settings), long-press the BikeGauge app icon →
+   App info → ⋮ → **Allow restricted settings**, then grant access.
+   Alternatively, temporarily turn off Play Protect scanning
+   (Play Store → profile → Play Protect → ⚙ → Scan apps with Play
+   Protect off), install, then turn it back on.
 5. For the OBD2 adapter: OBD2 tab → plug adapter into the car, ignition
    on → **Scan for adapters** → tap it. Its address is sent to the gauge
    (`SET|obdaddr=…`); the gauge connects to the adapter itself.

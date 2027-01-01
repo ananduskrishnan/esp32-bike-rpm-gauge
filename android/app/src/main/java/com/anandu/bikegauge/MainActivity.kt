@@ -321,12 +321,20 @@ class MainActivity : Activity(), BleLink.Listener {
 
         if (prefs.navSource != "builtin") {
             val granted = isNotificationListenerEnabled()
-            col.addView(Ui.body(this,
-                if (granted) "✓ Notification access granted."
-                else "✕ Notification access not granted — the app cannot " +
-                    "read ${if (prefs.navSource == "maps") "Maps" else "Waze"} " +
-                    "instructions without it."))
-            if (!granted) {
+            val declared = hasNotificationListenerDeclared()
+            val appName = if (prefs.navSource == "maps") "Maps" else "Waze"
+            col.addView(Ui.body(this, when {
+                granted -> "\u2713 Notification access granted."
+                !declared -> "\u2715 Not available in this build: Google Play " +
+                    "Protect blocks sideloaded apps that declare a " +
+                    "notification listener, so this APK leaves it out and " +
+                    "installs normally. Use Built-in navigation, or install " +
+                    "the optional listener variant via ADB (see README) to " +
+                    "read $appName notifications."
+                else -> "\u2715 Notification access not granted \u2014 the app " +
+                    "cannot read $appName instructions without it."
+            }))
+            if (!granted && declared) {
                 col.addView(Ui.button(this, "Grant notification access",
                     primary = true) {
                     startActivity(Intent(
@@ -415,6 +423,12 @@ class MainActivity : Activity(), BleLink.Listener {
         }
         return col
     }
+
+    private fun hasNotificationListenerDeclared(): Boolean = try {
+        packageManager.getServiceInfo(
+            ComponentName(this, NavNotificationListener::class.java), 0)
+        true
+    } catch (e: Exception) { false }
 
     private fun isNotificationListenerEnabled(): Boolean {
         val flat = Settings.Secure.getString(

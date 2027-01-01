@@ -17,10 +17,34 @@ JAVA_OPTS="-Xmx640m" "$KOTLINC_HOME/bin/kotlinc" @"$OUT/sources.txt" \
 "$BT/d8" --lib "$ANDROID_JAR" --min-api 26 --output "$OUT" \
   "$OUT/classes.jar" "$ZXING_JAR" "$KOTLINC_HOME/lib/kotlin-stdlib.jar"
 "$BT/aapt2" compile --dir app/src/main/res -o "$OUT/res.zip"
+# Default manifest is Play-Protect-safe (no notification listener).
+# WITH_NOTIFICATION_LISTENER=1 builds the opt-in Maps/Waze variant;
+# Play Protect hard-blocks that declaration in sideloaded APKs, so
+# install that variant via ADB (adb install -r BikeGauge.apk).
+MANIFEST=app/src/main/AndroidManifest.xml
+if [ "${WITH_NOTIFICATION_LISTENER:-0}" = "1" ]; then
+  MANIFEST="$OUT/AndroidManifest.xml"
+  python3 - "$MANIFEST" <<'PYEOF'
+import pathlib, sys
+src = pathlib.Path("app/src/main/AndroidManifest.xml").read_text()
+svc = """        <service
+            android:name=".NavNotificationListener"
+            android:exported="false"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+"""
+assert "</application>" in src
+pathlib.Path(sys.argv[1]).write_text(src.replace("</application>", svc + "    </application>"))
+PYEOF
+fi
 "$BT/aapt2" link -o "$OUT/unsigned.apk" -I "$ANDROID_JAR" \
-  --manifest app/src/main/AndroidManifest.xml "$OUT/res.zip" \
+  --manifest "$MANIFEST" "$OUT/res.zip" \
   --min-sdk-version 26 --target-sdk-version 34 \
-  --version-code 2 --version-name 0.1.1
+  --version-code 3 --version-name 0.1.2
 (cd "$OUT" && zip -q unsigned.apk classes.dex)
 "$BT/zipalign" -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 if [ ! -f debug.keystore ]; then
