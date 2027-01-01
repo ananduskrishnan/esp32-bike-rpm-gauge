@@ -459,4 +459,60 @@ inline bool parseAlertLine(const std::string& raw, Alert& out) {
   return false;
 }
 
+
+// ---------- OTA update (pure state/validation, host-testable) ----------
+inline bool parseVersion(const std::string& v, int out[3]) {
+  std::string t = trimmed(v);
+  if (!t.empty() && (t[0]=='v' || t[0]=='V')) t = t.substr(1);
+  int a=-1,b=-1,c=-1; char extra=0;
+  if (std::sscanf(t.c_str(), "%d.%d.%d%c", &a,&b,&c,&extra) != 3) return false;
+  if (a<0||b<0||c<0||a>99||b>99||c>999) return false;
+  out[0]=a; out[1]=b; out[2]=c; return true;
+}
+inline int compareVersion(const std::string& a, const std::string& b) {
+  int x[3], y[3];
+  if (!parseVersion(a,x) || !parseVersion(b,y)) return -2;
+  for (int i=0;i<3;i++) if (x[i]!=y[i]) return x[i]<y[i]?-1:1;
+  return 0;
+}
+inline bool isSha256Hex(const std::string& s) {
+  if (s.size()!=64) return false;
+  for (char ch : s) if (!std::isxdigit((unsigned char)ch)) return false;
+  return true;
+}
+enum class OtaState { Idle, Receiving, Verifying, ReadyReboot, Failed };
+struct OtaSession {
+  OtaState state = OtaState::Idle;
+  uint32_t total = 0, received = 0;
+  std::string sha256, version;
+  // Guards: parked only (no nav, speed 0/unknown-idle checked by caller
+  // via riding flag), size fits inactive slot, hash format, no downgrade.
+  bool begin(uint32_t size, const std::string& sha, const std::string& ver,
+             const std::string& currentVer, uint32_t slotSize, bool riding) {
+    if (state==OtaState::Receiving) return false;
+    if (riding) return false;
+    if (size==0 || size>slotSize) return false;
+    if (!isSha256Hex(sha)) return false;
+    if (compareVersion(ver, currentVer) < 0) return false;  // -1 downgrade, -2 bad
+    total=size; received=0; sha256=upperOf(sha); version=ver;
+    state=OtaState::Receiving; return true;
+  }
+  bool acceptChunk(uint32_t n) {
+    if (state!=OtaState::Receiving || n==0) return false;
+    if (received+n < received || received+n > total) { state=OtaState::Failed; return false; }
+    received += n; return true;
+  }
+  int percent() const {
+    if (!total) return 0;
+    return (int)((uint64_t)received*100/total);
+  }
+  bool finish(bool hashMatches) {
+    if (state!=OtaState::Receiving) return false;
+    state = OtaState::Verifying;
+    if (received!=total || !hashMatches) { state=OtaState::Failed; return false; }
+    state = OtaState::ReadyReboot; return true;
+  }
+  void abort() { state=OtaState::Idle; total=received=0; sha256.clear(); }
+};
+
 }  // namespace gauge

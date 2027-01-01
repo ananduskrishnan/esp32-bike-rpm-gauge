@@ -10,6 +10,10 @@
 #include <WiFi.h>
 #include <NimBLEDevice.h>
 #include <qrcode.h>
+#include <Update.h>
+#include <esp_ota_ops.h>
+#include <mbedtls/sha256.h>
+#include <mbedtls/base64.h>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -28,6 +32,12 @@ static char pairPin[7] = {0};
 static char pairToken[13] = {0};
 static String obdAddr;            // saved ELM327 address from app
 static bool paired = false;
+// OTA session (companion sends bin over WiFi, BLE fallback; see PROTOCOL)
+static OtaSession ota;
+static mbedtls_sha256_context otaSha;
+static uint32_t otaRebootAt = 0, otaFailedAt = 0;
+static char otaMsg[48] = {0};
+static volatile bool otaRawWifi = false;  // BEGIN via WiFi => raw bytes follow
 
 // ---------------- Live state ----------------
 struct Live {
@@ -465,6 +475,19 @@ static void drawPairing(){
              168,&fonts::DejaVu40,p.amber);
   centerText("in app",200,&fonts::DejaVu18,p.muted);
 }
+static void drawOta(){
+  Pal p=pal(); spr.fillScreen(C(p.bg));
+  spr.drawArc(120,120,116,106,0,360,C(p.blue));
+  centerText("UPDATE",58,&fonts::DejaVu24,p.blue);
+  centerText(String(ota.percent())+"%",108,&fonts::DejaVu56,p.fg);
+  spr.drawRoundRect(45,142,150,16,8,C(p.muted));
+  spr.fillRoundRect(47,144,(146*ota.percent())/100,12,6,C(p.green));
+  centerTextFit(ota.state==OtaState::ReadyReboot?"REBOOTING":
+    ota.state==OtaState::Failed?"FAILED - KEPT OLD":"DO NOT POWER OFF",
+    182,ota.state==OtaState::Failed?p.red:p.amber,150);
+  if(ota.version.size())
+    centerTextFit(ota.version.c_str(),206,p.muted,120);
+}
 static void drawBoot(uint32_t now){
   Pal p=pal(); spr.fillScreen(C(p.bg));
   float f=std::min(1.0f,(now-bootMs)/900.0f);
@@ -475,7 +498,7 @@ static void drawBoot(uint32_t now){
   centerText(FW_VERSION,172,&fonts::DejaVu18,p.muted);
 }
 
-static void handlePhoneLine(const std::string&);
+static void handlePhoneLine(const std::string&, bool viaWifi=false);
 static void startWifiTransport();
 static void stopWifiTransport();
 
@@ -496,11 +519,27 @@ static void wifiTask(void*){
       if(wifiClient) Serial.println("WiFi phone connected");
       vTaskDelay(pdMS_TO_TICKS(100)); continue;
     }
+    if(otaRawWifi && ota.state==OtaState::Receiving &&
+       ota.received<ota.total && wifiClient.available()){
+      static uint8_t raw[4096];
+      int want=std::min<int>(4096,(int)(ota.total-ota.received));
+      int n=wifiClient.read(raw,want);
+      if(n>0){
+        xSemaphoreTake(mtx,portMAX_DELAY);
+        bool ok=ota.acceptChunk((uint32_t)n);
+        if(ok){ mbedtls_sha256_update(&otaSha,raw,n);
+          ok=Update.write(raw,n)==(size_t)n; }
+        if(!ok){ Update.abort(); ota.state=OtaState::Failed;
+          otaFailedAt=millis(); otaRawWifi=false; }
+        xSemaphoreGive(mtx);
+      }
+      continue;
+    }
     while(wifiClient.available()){
       char ch=(char)wifiClient.read();
       if(ch=='\n'){ std::string line=trimmed(buf); buf.clear();
-        if(!line.empty()) handlePhoneLine(line);
-      } else if(ch!='\r' && buf.size()<4096) buf+=ch;
+        if(!line.empty()) handlePhoneLine(line,true);
+      } else if(ch!='\r' && buf.size()<16384) buf+=ch;
     }
     vTaskDelay(pdMS_TO_TICKS(20));
   }
@@ -526,9 +565,97 @@ static void stopWifiTransport(){
 
 // ---------------- Phone BLE (peripheral) ----------------
 static NimBLECharacteristic* statusChar = nullptr;
-static void handlePhoneLine(const std::string& line){
+static void otaReply(const char* msg){
+  Serial.println(msg);
+  if(statusChar){ statusChar->setValue(msg); statusChar->notify(); }
+  if(wifiOn && wifiClient && wifiClient.connected()) wifiClient.println(msg);
+}
+static bool otaRiding(uint32_t now){
+  int speed=fresh(live.speedMs,now,VALUE_STALE_MS)?live.speed:-1;
+  if(ota.state==OtaState::Failed && otaFailedAt && now-otaFailedAt>6000) ota.abort();
+  if(otaRebootAt && now>=otaRebootAt){ Serial.println("OTA reboot"); ESP.restart(); }
+  static bool otaMarkedValid=false;
+  if(!otaMarkedValid && now-bootMs>10000){
+    otaMarkedValid=true;
+    const esp_partition_t* run=esp_ota_get_running_partition();
+    esp_ota_img_states_t st;
+    if(run && esp_ota_get_state_partition(run,&st)==ESP_OK &&
+       st==ESP_OTA_IMG_PENDING_VERIFY){
+      // Boot + display + BLE survived 10 s: cancel rollback.
+      esp_ota_mark_app_valid_cancel_rollback();
+      Serial.println("OTA image marked valid, rollback cancelled");
+    }
+  }
+  int rpm=curRpm(now);
+  return live.navActive || speed>3 || rpm>3000;
+}
+// OTA|BEGIN|size|sha256hex|vX.Y.Z ; OTA|DATA|base64 ; OTA|END ; OTA|ABORT
+// Writes inactive slot only; boot partition switches only after size +
+// SHA256 + image validation pass. Caller holds mtx.
+static void handleOtaLine(const std::string& line,bool viaWifi=false){
+  uint32_t now=millis();
+  if(line=="OTA|VERSION"){
+    snprintf(otaMsg,sizeof(otaMsg),"OTA|VER|%s",FW_VERSION);
+    otaReply(otaMsg); return;
+  }
+  if(line.rfind("OTA|BEGIN|",0)==0){
+    std::vector<std::string> f; size_t pos=0;
+    while(true){ size_t sep=line.find('|',pos);
+      f.push_back(line.substr(pos,sep==std::string::npos?std::string::npos:sep-pos));
+      if(sep==std::string::npos) break; pos=sep+1; }
+    const esp_partition_t* next=esp_ota_get_next_update_partition(nullptr);
+    if(f.size()<5){ otaReply("OTA|ERR|bad-begin"); return; }
+    if(!next){ otaReply("OTA|ERR|no-ota-slot-flash-partitions-first"); return; }
+    if(otaRiding(now)){ otaReply("OTA|ERR|park-first-nav-or-moving"); return; }
+    uint32_t size=(uint32_t)strtoul(f[2].c_str(),nullptr,10);
+    if(!ota.begin(size,f[3],f[4],FW_VERSION,next->size,false)){
+      otaReply("OTA|ERR|rejected-size-hash-or-version"); return; }
+    if(!Update.begin(size,U_FLASH)){
+      ota.abort(); otaReply("OTA|ERR|begin-failed"); return; }
+    mbedtls_sha256_init(&otaSha);
+    mbedtls_sha256_starts(&otaSha,0);
+    otaRawWifi=viaWifi;
+    snprintf(otaMsg,sizeof(otaMsg),"OTA|READY|%s",next->label);
+    otaReply(otaMsg);
+  } else if(line.rfind("OTA|DATA|",0)==0){
+    if(ota.state!=OtaState::Receiving){ otaReply("OTA|ERR|not-receiving"); return; }
+    static uint8_t buf[6144]; size_t outLen=0;
+    std::string b64=line.substr(9);
+    if(mbedtls_base64_decode(buf,sizeof(buf),&outLen,
+        (const unsigned char*)b64.c_str(),b64.size())!=0 || outLen==0){
+      Update.abort(); ota.state=OtaState::Failed; otaFailedAt=now; otaReply("OTA|ERR|bad-chunk"); return; }
+    if(!ota.acceptChunk((uint32_t)outLen)){
+      Update.abort(); otaReply("OTA|ERR|overflow"); return; }
+    mbedtls_sha256_update(&otaSha,buf,outLen);
+    if(Update.write(buf,outLen)!=outLen){
+      Update.abort(); ota.state=OtaState::Failed; otaFailedAt=now; otaReply("OTA|ERR|write"); return; }
+    if(ota.percent()%10==0){
+      snprintf(otaMsg,sizeof(otaMsg),"OTA|PROGRESS|%d",ota.percent());
+      otaReply(otaMsg);
+    }
+  } else if(line=="OTA|END"){
+    if(ota.state!=OtaState::Receiving){ otaReply("OTA|ERR|not-receiving"); return; }
+    uint8_t digest[32]; mbedtls_sha256_finish(&otaSha,digest);
+    mbedtls_sha256_free(&otaSha);
+    char hex[65]; for(int i=0;i<32;i++) snprintf(hex+i*2,3,"%02X",digest[i]);
+    bool hashOk = ota.sha256==hex;
+    if(!ota.finish(hashOk)){ Update.abort(); otaFailedAt=now;
+      otaReply(hashOk?"OTA|ERR|size-mismatch":"OTA|ERR|hash-mismatch"); return; }
+    if(!Update.end(true)){ ota.state=OtaState::Failed; otaFailedAt=now;
+      otaReply("OTA|ERR|image-invalid"); return; }
+    otaRawWifi=false;
+    snprintf(otaMsg,sizeof(otaMsg),"OTA|OK|%s",ota.version.c_str());
+    otaReply(otaMsg);
+    otaRebootAt=now+2000;
+  } else if(line=="OTA|ABORT"){
+    if(ota.state==OtaState::Receiving) Update.abort();
+    otaRawWifi=false; ota.abort(); otaReply("OTA|ABORTED");
+  }
+}
+static void handlePhoneLine(const std::string& line,bool viaWifi){
   uint32_t now=millis();
   xSemaphoreTake(mtx,portMAX_DELAY);
+  if(line.rfind("OTA|",0)==0){ handleOtaLine(line,viaWifi); xSemaphoreGive(mtx); return; }
   NavUpdate nav;
   if(parseNavLine(line,nav)){
     if(nav.clear){ live.navActive=false; }
@@ -593,14 +720,16 @@ static void handlePhoneLine(const std::string& line){
 }
 class NavCharCb : public NimBLECharacteristicCallbacks {
   void onWrite(NimBLECharacteristic* c, NimBLEConnInfo&) override {
-    std::string v=c->getValue();
-    size_t pos=0;
-    while(pos<v.size()){
-      size_t nl=v.find('\n',pos);
-      std::string line=trimmed(v.substr(pos,nl==std::string::npos?std::string::npos:nl-pos));
+    // Accumulate across MTU-sized writes until newline (long OTA lines).
+    static std::string pending;
+    pending += c->getValue();
+    size_t nl;
+    while((nl=pending.find('\n'))!=std::string::npos){
+      std::string line=trimmed(pending.substr(0,nl));
+      pending.erase(0,nl+1);
       if(!line.empty()) handlePhoneLine(line);
-      if(nl==std::string::npos) break; pos=nl+1;
     }
+    if(pending.size()>16384) pending.clear();
   }
 };
 class ServerCb : public NimBLEServerCallbacks {
@@ -805,7 +934,10 @@ void loop(){
   int rpm=curRpm(now);
   bool interrupt = live.alert.kind!=AlertKind::None &&
                    now-live.alertMs < (live.alert.kind==AlertKind::Call?30000:6000);
-  if(now-bootMs<1400) drawBoot(now);
+  if(ota.state==OtaState::Receiving||ota.state==OtaState::Verifying||
+     ota.state==OtaState::ReadyReboot||
+     (ota.state==OtaState::Failed && now-bootMs>1400)) drawOta();
+  else if(now-bootMs<1400) drawBoot(now);
   else if(interrupt) drawInterrupt(now);
   else switch(screen){
     case Screen::Pairing: drawPairing(); break;

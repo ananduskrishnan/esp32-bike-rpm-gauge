@@ -37,6 +37,17 @@ PlatformIO: `pio run`. App-only bin flashes at 0x10000, no erase
 (preserves NVS settings). See UPDATES-FIXES.txt and PROTOCOL.md.
 Android companion source in `android/` (see android/README.md).
 
+## OTA firmware update
+Companion app Settings -> Firmware update sends the .bin over WiFi
+(gauge SoftAP, raw bytes) with BLE base64 fallback. Gauge verifies
+size, SHA-256 and version (no downgrade), rejects updates while
+navigating/moving, writes the inactive slot only (dual 4 MB slots,
+partitions.csv), shows progress, reboots, and rolls back if the new
+image does not reach 10 s stable boot. Parked only, keep power on.
+First OTA-capable flash must include the new partition table via
+cable/ESP Bridge (partitions.bin at 0x8000 + app at 0x10000, no
+erase) because the old huge_app table had a single app slot.
+
 ## Full pinout / wiring table
 
 | Function | ESP32-S3 pin | Connect to | Notes |

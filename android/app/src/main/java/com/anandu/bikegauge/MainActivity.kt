@@ -1,6 +1,7 @@
 package com.anandu.bikegauge
 
 import android.Manifest
+import android.app.Activity
 import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Intent
@@ -21,11 +22,14 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
-import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.provider.MediaStore
+import android.widget.ProgressBar
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.MultiFormatReader
+import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.common.HybridBinarizer
 import java.util.concurrent.Executors
 
 /**
@@ -33,7 +37,7 @@ import java.util.concurrent.Executors
  * Navigate (source + built-in routing), Layout (preview + colours),
  * OBD2 (adapter handover), Settings.
  */
-class MainActivity : AppCompatActivity(), BleLink.Listener {
+class MainActivity : Activity(), BleLink.Listener {
 
     private lateinit var prefs: Prefs
     private lateinit var scroll: ScrollView
@@ -50,24 +54,11 @@ class MainActivity : AppCompatActivity(), BleLink.Listener {
     private var obdList: LinearLayout? = null
     private var obdScanning = false
 
-    private val qrLauncher = registerForActivityResult(ScanContract()) { result ->
-        val contents = result.contents
-        if (contents.isNullOrEmpty()) {
-            toast("QR scan cancelled")
-        } else {
-            val pairing = QrPairing.parse(contents)
-            if (pairing == null) {
-                toast("That QR code is not a BikeGauge pairing code")
-            } else {
-                prefs.gaugeAddress = pairing.address
-                if (pairing.pin.isNotEmpty()) prefs.gaugePin = pairing.pin
-                toast("Paired gauge ${pairing.address}")
-                ensurePermissionsAndStart()
-                if (pairing.pin.isEmpty()) showPinDialog()
-                showSection("home")
-            }
-        }
-    }
+    // OTA state
+    private var otaStatus: TextView? = null
+    private var otaProgress: ProgressBar? = null
+    private var otaRelease: Ota.Release? = null
+    private var otaVersionBefore: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -255,13 +246,34 @@ class MainActivity : AppCompatActivity(), BleLink.Listener {
     }
 
     private fun launchQr() {
-        val options = ScanOptions().apply {
-            setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-            setPrompt("Scan the pairing QR code on the gauge")
-            setBeepEnabled(false)
-            setOrientationLocked(false)
+        // Camera-app photo, decoded with ZXing core (no embedded scanner lib).
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent(MediaStore.ACTION_IMAGE_CAPTURE), REQ_QR_PHOTO)
+        } catch (_: Exception) { toast("No camera app found; use PIN entry") }
+    }
+
+    private fun handleQrText(contents: String?) {
+        if (contents.isNullOrEmpty()) { toast("QR code not read — try again closer"); return }
+        val pairing = QrPairing.parse(contents)
+        if (pairing == null) toast("That QR code is not a BikeGauge pairing code")
+        else {
+            prefs.gaugeAddress = pairing.address
+            if (pairing.pin.isNotEmpty()) prefs.gaugePin = pairing.pin
+            toast("Paired gauge " + pairing.address)
+            ensurePermissionsAndStart()
+            if (pairing.pin.isEmpty()) showPinDialog()
+            showSection("home")
         }
-        qrLauncher.launch(options)
+    }
+
+    private fun decodeQrBitmap(bmp: android.graphics.Bitmap): String? {
+        val w = bmp.width; val h = bmp.height
+        val px = IntArray(w * h); bmp.getPixels(px, 0, w, 0, 0, w, h)
+        return try {
+            MultiFormatReader().decode(BinaryBitmap(HybridBinarizer(
+                RGBLuminanceSource(w, h, px)))).text
+        } catch (_: Exception) { null }
     }
 
     private fun showPinDialog() {
@@ -390,7 +402,7 @@ class MainActivity : AppCompatActivity(), BleLink.Listener {
                             intent.putExtra(GaugeService.EXTRA_STOP_LAT, stopPlace.lat)
                             intent.putExtra(GaugeService.EXTRA_STOP_LON, stopPlace.lon)
                         }
-                        ContextCompat.startForegroundService(this, intent)
+                        startForegroundService(intent)
                         toast("Routing to ${destPlace.name}")
                         main.postDelayed({ showSection("nav") }, 1500)
                     }
@@ -678,6 +690,64 @@ class MainActivity : AppCompatActivity(), BleLink.Listener {
             toast("Trip reset sent")
         })
 
+        col.addView(Ui.heading(this, "FIRMWARE UPDATE (OTA)"))
+        otaStatus = Ui.body(this, "Gauge firmware version: tap Check. " +
+            "Update sends over WiFi; if the new firmware fails to boot, " +
+            "the gauge rolls back to the previous version automatically.",
+            muted = true)
+        col.addView(otaStatus)
+        otaProgress = ProgressBar(this, null,
+            android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100; progress = 0
+            progressTintList = android.content.res.ColorStateList.valueOf(Ui.ACCENT)
+        }
+        col.addView(otaProgress)
+        col.addView(Ui.button(this, "Check GitHub for update") {
+            otaStatus?.text = "Checking GitHub release…"
+            io.execute {
+                try {
+                    GaugeService.sendLine(this, Protocol.set("transport", "wifi"))
+                    Thread.sleep(1500)
+                    otaVersionBefore = Ota.queryVersion()
+                    val rel = Ota.checkLatestRelease()
+                    otaRelease = rel
+                    main.post {
+                        otaStatus?.text = when {
+                            rel == null -> "No firmware .bin in latest GitHub release. " +
+                                "Gauge version: " + (otaVersionBefore ?: "unknown (join BikeGauge WiFi)")
+                            else -> "Gauge: " + (otaVersionBefore ?: "unknown") +
+                                " · Latest: " + rel.tag + " (" + rel.binName +
+                                ", " + (rel.size / 1024) + " KB). Tap Download and update."
+                        }
+                    }
+                } catch (e: Exception) {
+                    main.post { otaStatus?.text = "Check failed: " + e.message }
+                }
+            }
+        })
+        col.addView(Ui.button(this, "Download and update from GitHub", primary = true) {
+            val rel = otaRelease
+            if (rel == null) { toast("Check GitHub first"); return@button }
+            io.execute {
+                try {
+                    val bytes = Ota.download(rel.binUrl) { pct ->
+                        main.post { otaProgress?.progress = pct
+                            otaStatus?.text = "Downloading… $pct%" } }
+                    runOta(bytes, rel.tag)
+                } catch (e: Exception) {
+                    main.post { otaStatus?.text = "OTA failed: " + e.message +
+                        " Old firmware kept." }
+                }
+            }
+        })
+        col.addView(Ui.button(this, "Pick firmware .bin file") {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                type = "*/*"; addCategory(Intent.CATEGORY_OPENABLE)
+            }
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQ_PICK_BIN)
+        })
+
         col.addView(Ui.heading(this, "PHONE"))
         col.addView(Ui.check(this, "Auto-connect to gauge",
             prefs.autoConnect) { prefs.autoConnect = it })
@@ -713,7 +783,7 @@ class MainActivity : AppCompatActivity(), BleLink.Listener {
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
     private fun hasPermission(p: String): Boolean =
-        ContextCompat.checkSelfPermission(this, p) ==
+        checkSelfPermission(p) ==
             PackageManager.PERMISSION_GRANTED
 
     private fun neededPermissions(): Array<String> {
@@ -732,7 +802,7 @@ class MainActivity : AppCompatActivity(), BleLink.Listener {
     private fun ensureBlePermissions(): Boolean {
         val missing = neededPermissions()
         if (missing.isEmpty()) return true
-        ActivityCompat.requestPermissions(this, missing, REQ_PERMISSIONS)
+        requestPermissions(missing, REQ_PERMISSIONS)
         return false
     }
 
@@ -762,8 +832,69 @@ class MainActivity : AppCompatActivity(), BleLink.Listener {
         }
     }
 
+    @Deprecated("framework result API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK) return
+        when (requestCode) {
+            REQ_QR_PHOTO -> {
+                @Suppress("DEPRECATION")
+                val bmp = data?.extras?.get("data") as? android.graphics.Bitmap
+                handleQrText(bmp?.let { decodeQrBitmap(it) })
+            }
+            REQ_PICK_BIN -> {
+                val uri: Uri = data?.data ?: return
+                otaStatus?.text = "Reading firmware file…"
+                io.execute {
+                    try {
+                        val bytes = contentResolver.openInputStream(uri)
+                            ?.let { Ota.readAll(it) }
+                            ?: throw Exception("Could not open file")
+                        val name = uri.lastPathSegment ?: "firmware.bin"
+                        runOta(bytes, name.removeSuffix(".bin"))
+                    } catch (e: Exception) {
+                        main.post { otaStatus?.text = "OTA failed: " + e.message }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun runOta(bytes: ByteArray, versionIn: String) {
+        val version = Regex("""v?\d+\.\d+\.\d+""").find(versionIn)?.value
+            ?.let { if (it.startsWith("v")) it else "v$it" } ?: "v0.0.0"
+        // Ask gauge to start WiFi AP over BLE first.
+        GaugeService.sendLine(this, Protocol.set("transport", "wifi"))
+        main.post { otaStatus?.text =
+            "Join WiFi network BikeGauge on this phone, keep gauge powered. Sending…" }
+        Thread.sleep(2500)
+        otaVersionBefore = Ota.queryVersion()
+        val after = try { Ota.sendFirmware(bytes, version) { pct ->
+            main.post {
+                otaProgress?.progress = pct
+                otaStatus?.text = "Sending firmware… $pct%"
+            }
+        } } catch (e: Exception) {
+            // WiFi unreachable: BLE fallback (slow, base64 chunks).
+            main.post { otaStatus?.text =
+                "WiFi failed, BLE fallback (slow). Parked only…" }
+            OtaSender.sendBle(bytes, version) { pct, what ->
+                main.post { otaProgress?.progress = pct
+                    otaStatus?.text = "$what $pct%" } }
+            version
+        }
+        main.post {
+            otaProgress?.progress = 100
+            otaStatus?.text = "Updated: " + (otaVersionBefore ?: "?") + " -> " +
+                after.ifEmpty { version } +
+                ". Gauge reboots; if new firmware fails to boot it rolls back automatically."
+        }
+    }
+
     companion object {
         private const val REQ_PERMISSIONS = 100
         private const val REQ_CAMERA = 101
+        private const val REQ_QR_PHOTO = 102
+        private const val REQ_PICK_BIN = 103
     }
 }

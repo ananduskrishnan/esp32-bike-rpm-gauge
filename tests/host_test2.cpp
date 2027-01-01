@@ -81,6 +81,31 @@ int main(){
   int rpm; CHECK(!parseRpmReply("",rpm));
   CHECK(classifyReply("STOPPED\r>","410C",true)==ElmClass::Error);
   CHECK(classifyReply("BUS INIT: ERROR\r>","410C",true)==ElmClass::Unable);
+  // OTA validation/state
+  {
+    std::string sha(64,'a');
+    OtaSession o;
+    CHECK(o.begin(1000,sha,"v0.1.2","v0.1.1",0x400000,false));
+    CHECK(o.acceptChunk(400) && o.percent()==40);
+    CHECK(!o.acceptChunk(700));            // overflow -> Failed
+    CHECK(o.state==OtaState::Failed);
+    OtaSession o2;
+    CHECK(!o2.begin(1000,sha,"v0.1.2","v0.1.1",0x400000,true));   // riding
+    CHECK(!o2.begin(0,sha,"v0.1.2","v0.1.1",0x400000,false));     // size 0
+    CHECK(!o2.begin(0x400001,sha,"v0.1.2","v0.1.1",0x400000,false)); // too big
+    CHECK(!o2.begin(1000,"xyz","v0.1.2","v0.1.1",0x400000,false));   // bad hash
+    CHECK(!o2.begin(1000,sha,"v0.1.0","v0.1.1",0x400000,false));     // downgrade
+    CHECK(!o2.begin(1000,sha,"banana","v0.1.1",0x400000,false));     // bad version
+    CHECK(o2.begin(1000,sha,"v0.1.1","v0.1.1",0x400000,false));      // reinstall ok
+    CHECK(o2.acceptChunk(1000));
+    CHECK(!o2.finish(false));              // hash mismatch
+    OtaSession o3;
+    CHECK(o3.begin(10,sha,"1.0.0","v0.1.1",0x400000,false));
+    CHECK(o3.acceptChunk(10) && o3.finish(true));
+    CHECK(o3.state==OtaState::ReadyReboot && o3.percent()==100);
+    CHECK(compareVersion("v0.2.0","v0.1.9")==1);
+    CHECK(isSha256Hex(sha) && !isSha256Hex(std::string(63,'a')));
+  }
   std::printf("host_test2: %d passed, %d failed\n",g_pass,g_fail);
   return g_fail?1:0;
 }

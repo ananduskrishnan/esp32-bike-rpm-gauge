@@ -18,8 +18,6 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.speech.tts.TextToSpeech
-import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
@@ -306,13 +304,12 @@ class GaugeService : Service(), BleLink.Listener, LocationListener {
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .setContentTitle("BikeGauge")
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
     }
 
@@ -382,7 +379,7 @@ class GaugeService : Service(), BleLink.Listener, LocationListener {
             // Background FGS starts can be refused (Android 12+); never let
             // that crash the caller (e.g. the notification listener).
             try {
-                ContextCompat.startForegroundService(context, intent)
+                context.startForegroundService(intent)
             } catch (_: Exception) { /* user can start it from the app */ }
         }
 
@@ -398,7 +395,7 @@ class GaugeService : Service(), BleLink.Listener, LocationListener {
                 val intent = Intent(context, GaugeService::class.java)
                     .setAction(ACTION_SEND).putExtra(EXTRA_LINE, line)
                 try {
-                    ContextCompat.startForegroundService(context, intent)
+                    context.startForegroundService(intent)
                 } catch (_: Exception) { BleLink.send(line) }
             }
         }
@@ -410,7 +407,7 @@ class GaugeService : Service(), BleLink.Listener, LocationListener {
                 val intent = Intent(context, GaugeService::class.java)
                     .setAction(ACTION_SPEAK).putExtra(EXTRA_LINE, text)
                 try {
-                    ContextCompat.startForegroundService(context, intent)
+                    context.startForegroundService(intent)
                 } catch (_: Exception) { /* speech is best-effort */ }
             }
         }

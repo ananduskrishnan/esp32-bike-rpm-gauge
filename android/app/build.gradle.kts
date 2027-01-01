@@ -34,10 +34,9 @@ android {
 }
 
 dependencies {
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.appcompat:appcompat:1.7.0")
-    // QR scanning (ZXing). Brings its own CaptureActivity via manifest merge.
-    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    // Framework-only UI (manual kotlinc/aapt2 build works without Gradle
+    // daemon); ZXing core only, for QR decode + OTA has no extra deps.
+    implementation("com.google.zxing:core:3.5.3")
 
     testImplementation("junit:junit:4.13.2")
 }

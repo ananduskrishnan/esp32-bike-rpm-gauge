@@ -323,6 +323,23 @@ object BleLink {
 
     fun sendAll(lines: List<String>) = lines.forEach { send(it) }
 
+    /** OTA lines must never be dropped by the stale-nav queue bound. */
+    fun sendOta(line: String) {
+        val bytes = (line.trim() + "\n").toByteArray(Charsets.UTF_8)
+        val chunkSize = (mtu - 3).coerceIn(20, 512)
+        synchronized(writeQueue) {
+            var off = 0
+            while (off < bytes.size) {
+                val end = minOf(off + chunkSize, bytes.size)
+                writeQueue.add(bytes.copyOfRange(off, end))
+                off = end
+            }
+        }
+        pumpWrites()
+    }
+
+    fun queueDepth(): Int = synchronized(writeQueue) { writeQueue.size }
+
     @SuppressLint("MissingPermission")
     private fun pumpWrites() {
         val g = gatt ?: return

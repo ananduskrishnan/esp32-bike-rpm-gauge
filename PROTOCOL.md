@@ -66,3 +66,33 @@ AGPL obligations plus real AA video projection is infeasible on
 ESP32-S3 + 240x240 round display (decode, bandwidth, certification).
 Borrowed concepts only: pair once, Bluetooth auto-start handshake,
 WiFi for heavy data, QR pairing, session that survives app closure.
+
+## OTA firmware update (WiFi)
+Companion app Settings → Firmware update: check GitHub release
+(ananduskrishnan/esp32-bike-rpm-gauge, latest .bin asset) or pick a
+local .bin, then send to gauge over WiFi. Flow: app sends
+`SET|transport=wifi` over BLE, gauge starts SoftAP `BikeGauge`, phone
+joins it, TCP `192.168.4.1:8766`:
+```
+OTA|VERSION            -> OTA|VER|0.1.1
+OTA|BEGIN|size|sha256hex|version -> OTA|READY   (or OTA|ERR|reason)
+<raw bin bytes, exactly size>
+OTA|END                -> OTA|OK|version     (or OTA|ERR|reason)
+```
+Gauge verifies SHA-256, writes the inactive OTA partition only, sets it
+bootable and reboots. If the new image fails to boot, ESP32 OTA rollback
+returns to the previous firmware; app shows version before/after and the
+rollback notice. Never update while riding; keep gauge powered.
+Firmware implements this handler. Guards: rejected while navigation
+is active, speed > 3 km/h, or RPM > 3000 (park first); size must fit
+the inactive slot (app0/app1, 4 MB each in partitions.csv); SHA-256
+must match; version must parse as vX.Y.Z and not downgrade. Progress
+screen on gauge (percent + bar + DO NOT POWER OFF). Boot partition
+switches only after hash + image validation; new image is marked
+valid after 10 s stable boot, otherwise bootloader rollback
+(CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE) returns to previous slot.
+BLE fallback: same BEGIN/END over BLE with OTA|DATA|base64 chunks
+(slow). OTA|ABORT cancels, old firmware kept.
+First OTA-capable flash must be via cable/ESP Bridge including the
+new partition table (partitions.bin at 0x8000 + app at 0x10000, no
+erase): the old huge_app table has only one app slot, no OTA.
