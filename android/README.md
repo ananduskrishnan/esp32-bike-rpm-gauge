@@ -1,9 +1,9 @@
-# BikeGauge — Android companion
+# MotoGauge — Android companion
 
-Companion app for the ESP32 Bike RPM Gauge. Kotlin, single-module Gradle
+Companion app for the ESP32 MotoGauge. Kotlin, single-module Gradle
 project, original dark style, no Royal Enfield branding or assets.
 
-**Status: debug APK built** (`BikeGauge.apk`, manual kotlinc/aapt2/d8
+**Status: debug APK built** (`MotoGauge.apk`, manual kotlinc/aapt2/d8
 build via `build-apk.sh`, framework-only UI + ZXing core; Gradle daemon
 socket is broken in the build VM). Not yet run on a phone — BLE/nav/OTA
 still need hardware proof. Includes OTA firmware update UI (Settings):
@@ -56,9 +56,9 @@ First-run checklist on the phone:
    this when Maps/Waze is selected. To enable Maps/Waze reading, build
    the opt-in variant and install it via ADB (which bypasses the block):
    `WITH_NOTIFICATION_LISTENER=1 ./build-apk.sh` then
-   `adb install -r BikeGauge.apk`, then Navigate tab → pick the source →
-   **Grant notification access** → enable BikeGauge. If Android greys the
-   toggle out (restricted settings), long-press the BikeGauge app icon →
+   `adb install -r MotoGauge.apk`, then Navigate tab → pick the source →
+   **Grant notification access** → enable MotoGauge. If Android greys the
+   toggle out (restricted settings), long-press the MotoGauge app icon →
    App info → ⋮ → **Allow restricted settings**, then grant access.
    Alternatively, temporarily turn off Play Protect scanning
    (Play Store → profile → Play Protect → ⚙ → Scan apps with Play
@@ -66,7 +66,7 @@ First-run checklist on the phone:
 5. For the OBD2 adapter: OBD2 tab → plug adapter into the car, ignition
    on → **Scan for adapters** → tap it. Its address is sent to the gauge
    (`SET|obdaddr=…`); the gauge connects to the adapter itself.
-6. Battery: set BikeGauge battery usage to **Unrestricted** on phones with
+6. Battery: set MotoGauge battery usage to **Unrestricted** on phones with
    aggressive background killing (Xiaomi/Samsung especially), or the link
    service may be killed mid-ride.
 
@@ -80,7 +80,7 @@ First-run checklist on the phone:
   with a persistent notification; optional start-on-boot.
 - **Pairing**: QR scan (ZXing) + PIN fallback. Accepted QR payloads:
   `{"addr":"AA:BB:…","pin":"123456"}`,
-  `bikegauge://pair?addr=AA:BB:…&pin=123456`, `AA:BB:…|123456`, or a bare
+  `motogauge://pair?addr=AA:BB:…&pin=123456`, `AA:BB:…|123456`, or a bare
   MAC address (PIN typed after).
 - **Nav sources**: Built-in / Google Maps / Waze selector. Maps/Waze are
   read from their navigation notifications
@@ -172,7 +172,7 @@ app/src/main/AndroidManifest.xml
 app/src/main/res/values/{strings,colors,themes}.xml
 app/src/main/res/drawable/ic_launcher_foreground.xml
 app/src/main/res/mipmap-anydpi-v26/ic_launcher{,_round}.xml
-app/src/main/java/com/anandu/bikegauge/
+app/src/main/java/com/anandu/motogauge/
   MainActivity.kt          5-section UI, permissions, QR/PIN, OBD2 picker
   Protocol.kt              wire protocol (single source of truth)
   Prefs.kt                 persisted settings -> SET| lines
@@ -188,6 +188,6 @@ app/src/main/java/com/anandu/bikegauge/
   GaugePreviewView.kt      Canvas round-gauge preview
   Ui.kt                    dark UI helpers
   BootReceiver.kt          optional start on boot
-app/src/test/java/com/anandu/bikegauge/
+app/src/test/java/com/anandu/motogauge/
   ProtocolTest.kt, NavTextParserTest.kt
 ```

@@ -1,28 +1,28 @@
-// ESP32 Bike RPM Gauge v0.1.2 - wiring + constants
+// ESP32 MotoGauge v0.1.3 - wiring + constants
 #pragma once
 #include "board_config.h"  // pin map per board profile
 
-#define FW_NAME "Bike RPM Gauge"
-#define FW_VERSION "v0.1.2"
+#define FW_NAME "MotoGauge"
+#define FW_VERSION "v0.1.3"
 
 // GC9A01 round display: same proven wiring as RKFM radio / MicroRadar-S3.
 // Module has no BLK pin (backlight tied to VCC), so brightness is
 // software colour scaling, not backlight PWM.
 #define DISPLAY_INVERT 0
 #define DISPLAY_BGR    0
-#define DISPLAY_SPI_FREQ 10000000
+#define DISPLAY_SPI_FREQ 20000000  // was 10MHz: full-frame push took ~92ms -> flicker/tearing; 20MHz halves it, change-only redraw does the rest
 
 // Ignition pulse input. MUST be fed through an optocoupler (see README):
 // coil/injector trigger -> resistor -> optocoupler LED; optocoupler
 // transistor pulls GPIO4 to GND, internal pull-up holds it high.
 // NEVER connect a coil terminal or injector wire directly to GPIO4.
 
-// GPS module later (not fitted in v0.1.2): UART1 reserved.
+// GPS module later (not fitted in v0.1.3): UART1 reserved.
 // NEO-6M/8M class: module TX -> GPIO17, module RX -> GPIO18.
 
 
-#define AP_SSID "BikeGauge"
-#define BLE_NAME "BikeGauge"
+#define AP_SSID "MotoGauge"
+#define BLE_NAME "MotoGauge"
 
 // Phone-navigation BLE GATT (peripheral). Android companion writes one
 // NAV|... line per update to NAV_CHAR; STATUS_CHAR is read/notify.

@@ -7,3 +7,5 @@ android/app/build/
 *.zip
 __pycache__/
 .DS_Store
+*.keystore
+*.idsig

@@ -20,7 +20,7 @@ JAVA_OPTS="-Xmx640m" "$KOTLINC_HOME/bin/kotlinc" @"$OUT/sources.txt" \
 # Default manifest is Play-Protect-safe (no notification listener).
 # WITH_NOTIFICATION_LISTENER=1 builds the opt-in Maps/Waze variant;
 # Play Protect hard-blocks that declaration in sideloaded APKs, so
-# install that variant via ADB (adb install -r BikeGauge.apk).
+# install that variant via ADB (adb install -r MotoGauge.apk).
 MANIFEST=app/src/main/AndroidManifest.xml
 if [ "${WITH_NOTIFICATION_LISTENER:-0}" = "1" ]; then
   MANIFEST="$OUT/AndroidManifest.xml"
@@ -44,15 +44,15 @@ fi
 "$BT/aapt2" link -o "$OUT/unsigned.apk" -I "$ANDROID_JAR" \
   --manifest "$MANIFEST" "$OUT/res.zip" \
   --min-sdk-version 26 --target-sdk-version 34 \
-  --version-code 3 --version-name 0.1.2
+  --version-code 4 --version-name 0.1.3
 (cd "$OUT" && zip -q unsigned.apk classes.dex)
 "$BT/zipalign" -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 if [ ! -f debug.keystore ]; then
   "$JAVA_HOME/bin/keytool" -genkeypair -keystore debug.keystore -storepass android \
     -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
-    -dname "CN=BikeGauge Debug" >/dev/null 2>&1
+    -dname "CN=MotoGauge Debug" >/dev/null 2>&1
 fi
 "$BT/apksigner" sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android \
-  --out BikeGauge.apk "$OUT/aligned.apk"
-"$BT/apksigner" verify BikeGauge.apk
-ls -la BikeGauge.apk
+  --out MotoGauge.apk "$OUT/aligned.apk"
+"$BT/apksigner" verify MotoGauge.apk
+ls -la MotoGauge.apk

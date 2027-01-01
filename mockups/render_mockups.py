@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ESP32 Bike RPM Gauge mockups, exact 240x240 GC9A01 geometry.
+"""ESP32 MotoGauge mockups, exact 240x240 GC9A01 geometry.
 
 Layout rules (Anandu, 2027-01-01):
 - No text overlaps another element or goes outside the round layout.
@@ -1638,7 +1638,7 @@ def nav_mini(name, rpm=4250, dist="300 m", road=ROAD_SHORT,
     return img
 
 # Sample pairing QR (real, scannable): payload format for firmware is
-# bikegauge://pair?id=<device-id>&token=<pairing-token>&url=<web-url>
+# motogauge://pair?id=<device-id>&token=<pairing-token>&url=<web-url>
 # Sample values only below; the token is not a real credential.
 QR_SAMPLE = [
     "1111111000011011100010111011101111111",
@@ -2072,7 +2072,7 @@ def tach_extra_screen(name, kind):
         d.ellipse([(hx - 11) * SS, (hy - 11) * SS, (hx + 11) * SS,
                    (hy + 11) * SS], fill=(255, 220, 160))
         chk.circles.append(("sweep head", hx, hy, 11))
-        txt(d, chk, CX, 104, "BikeGauge", 32, TEXT, face="cond")
+        txt(d, chk, CX, 104, "MotoGauge", 32, TEXT, face="cond")
         txt(d, chk, CX, 140, "Scram 411", 20, ARC, face="cond")
         txt(d, chk, CX, 168, "READY", 16, MUTED, face="cond")
     elif kind == "pairing":
@@ -2120,7 +2120,7 @@ def pairing_screen(name="pairing"):
     firmware, then the gauge returns to the default screen."""
     chk = Checker(name)
     img, d = base(None, chk, labels=False, ticks=False, arc=False)
-    txt(d, chk, CX, 36, "BikeGauge", 16)
+    txt(d, chk, CX, 36, "MotoGauge", 16)
     qr_box = chk.add_container("qr", (70, 52, 170, 152))
     d.rounded_rectangle([v * SS for v in qr_box], radius=6 * SS,
                         fill=(255, 255, 255))

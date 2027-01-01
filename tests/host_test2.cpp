@@ -1,4 +1,4 @@
-// ESP32 Bike RPM Gauge v0.1.2 - extended host tests
+// ESP32 MotoGauge v0.1.3 - extended host tests
 #include "../include/gauge_logic.h"
 #include <cstdio>
 #include <cmath>

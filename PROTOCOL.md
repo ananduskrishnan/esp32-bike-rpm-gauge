@@ -1,6 +1,6 @@
-# BikeGauge BLE protocol v0.1.2
+# MotoGauge BLE protocol v0.1.3
 
-Gauge is BLE peripheral `BikeGauge` and BLE central to ELM327 at the same time.
+Gauge is BLE peripheral `MotoGauge` and BLE central to ELM327 at the same time.
 
 - Service: `7f3a0001-9b1c-4d2e-a3f4-5b6c7d8e9f01`
 - NAV characteristic (phone writes UTF-8 lines): `7f3a0002-9b1c-4d2e-a3f4-5b6c7d8e9f01`
@@ -43,7 +43,7 @@ ST|rpm|coolant_c|engine_c|volts|obd_connected|gear
 -999 / -1 = no data. Gear 0 = neutral, -1 = unknown.
 
 ## Pairing QR
-`AA:BB:CC:DD:EE:FF|123456` (short payload keeps QR modules large; app also accepts the `bikegauge://pair?...` form)
+`AA:BB:CC:DD:EE:FF|123456` (short payload keeps QR modules large; app also accepts the `motogauge://pair?...` form)
 PIN is regenerated each boot until paired; token/PIN accepted via PAIR|.
 
 ## Connectivity model (Android Auto-like)
@@ -51,7 +51,7 @@ Pair once by QR/PIN. After that: gauge advertises BLE on power-on,
 companion background service auto-connects without opening the app,
 settings sync, nav/alerts stream. Bluetooth handshake first; when
 map/route data is heavy the app sends `SET|transport=auto` (or
-`wifi`), gauge starts SoftAP `BikeGauge`, app joins and streams the
+`wifi`), gauge starts SoftAP `MotoGauge`, app joins and streams the
 same protocol lines over TCP `192.168.4.1:8766`. Bluetooth stays
 connected as fallback; `SET|transport=ble` turns WiFi off.
 Transport selectable in app: Auto / Bluetooth / WiFi.
@@ -71,7 +71,7 @@ WiFi for heavy data, QR pairing, session that survives app closure.
 Companion app Settings → Firmware update: check GitHub release
 (ananduskrishnan/esp32-bike-rpm-gauge, latest .bin asset) or pick a
 local .bin, then send to gauge over WiFi. Flow: app sends
-`SET|transport=wifi` over BLE, gauge starts SoftAP `BikeGauge`, phone
+`SET|transport=wifi` over BLE, gauge starts SoftAP `MotoGauge`, phone
 joins it, TCP `192.168.4.1:8766`:
 ```
 OTA|VERSION            -> OTA|VER|0.1.2

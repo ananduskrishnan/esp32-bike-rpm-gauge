@@ -1,9 +1,11 @@
-# ESP32 Bike RPM Gauge v0.1.2
+# ESP32 MotoGauge v0.1.3
 
 Tachometer + phone navigation for 2023 Royal Enfield Scram 411.
 ESP32-S3 N16R8 + GC9A01 240x240 round display, same board/wiring as the
 internet radio (SCL GPIO12, SDA GPIO11, CS GPIO10, DC GPIO9, RST GPIO8,
 LovyanGFX SPI2). Flashing replaces the radio firmware on that board.
+Renamed from BikeGauge to MotoGauge in v0.1.3 (BLE/WiFi/app name);
+settings migrate from the legacy NVS namespace, app re-pair once.
 
 ## Controls
 BOOT button (GPIO0): short press next screen

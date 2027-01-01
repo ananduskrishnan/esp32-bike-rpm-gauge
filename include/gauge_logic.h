@@ -1,4 +1,4 @@
-// ESP32 Bike RPM Gauge v0.1.2 - pure logic (host-testable, no Arduino deps)
+// ESP32 MotoGauge v0.1.3 - pure logic (host-testable, no Arduino deps)
 #pragma once
 #include <cstdint>
 #include <cstring>

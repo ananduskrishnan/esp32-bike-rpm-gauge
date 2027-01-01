@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""BikeGauge companion app mockup — original dark UI, Tripper-inspired mood only.
+"""MotoGauge companion app mockup — original dark UI, Tripper-inspired mood only.
 No Royal Enfield branding/logos/text. Supersampled PIL render.
 Control spec: BOOT button (GPIO0) for now - short press next
 screen, long press back to tachometer home (or navigation while
@@ -128,10 +128,10 @@ def header(x,y,kicker,title):
 
 # ---------- 1 HOME / CONNECT ----------
 x,y=phone(0,"1 · HOME / CONNECT")
-cy=header(x,y,"BIKEGAUGE","YOUR GAUGE")
+cy=header(x,y,"MOTOGAUGE","YOUR GAUGE")
 card(x+20,cy,PW-40,150)
 gauge(x+92,cy+75,58,arrow=False)
-tx(x+168,cy+26,"BikeGauge",SB(19))
+tx(x+168,cy+26,"MotoGauge",SB(19))
 circ(x+174,cy+58,5,fill=GREEN); tx(x+186,cy+50,"Connected · Bluetooth",MD(13),fill=GREEN)
 tx(x+168,cy+76,"Auto-connect on",RG(13),fill=MUT)
 tx(x+168,cy+100,"Firmware v0.1.0",RG(13),fill=DIM)

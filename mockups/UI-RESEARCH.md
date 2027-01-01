@@ -1,4 +1,4 @@
-# Bike RPM Gauge — UI inspiration & glanceability research
+# MotoGauge — UI inspiration & glanceability research
 
 Date: 2027-01-01. Display: GC9A01 240×240 round, read in short glances while riding.
 Current design: smooth RPM arc, Tripper-minimal arrow, next maneuver, temp|battery

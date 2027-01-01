@@ -1,4 +1,4 @@
-// ESP32 Bike RPM Gauge v0.1.2
+// ESP32 MotoGauge v0.1.3
 // Tachometer + phone navigation for 2023 Royal Enfield Scram 411.
 // ESP32-S3 N16R8 + GC9A01 240x240 (same physical board/wiring as radio:
 // SCL12 SDA11 CS10 DC9 RST8, LovyanGFX SPI2). RPM: BLE ELM327 OBD2 or
@@ -80,7 +80,31 @@ static void saveSettings() {
   prefs.putString("obdaddr",obdAddr); prefs.putBool("paired",paired);
 }
 static void loadSettings() {
-  prefs.begin("bikegauge", false);  // RW: creates ns on erased NVS
+  prefs.begin("motogauge", false);  // RW: creates ns on erased NVS
+  if (!prefs.isKey("pairtok")) {
+    // Rename migration: copy settings/pairing from legacy "bikegauge" NVS
+    // namespace (pre-rename builds) so saved pairing/OBD adapter survive.
+    Preferences old; old.begin("bikegauge", true);
+    if (old.isKey("pairtok")) {
+      prefs.putUChar("mode",old.getUChar("mode",0));
+      prefs.putUChar("pprx2",old.getUChar("pprx2",2));
+      prefs.putUShort("shift",old.getUShort("shift",6500));
+      prefs.putUChar("bright",old.getUChar("bright",100));
+      prefs.putUChar("theme",old.getUChar("theme",0));
+      prefs.putUChar("navstyle",old.getUChar("navstyle",2));
+      prefs.putUInt("arrowcol",old.getUInt("arrowcol",0xFFEA00));
+      prefs.putUInt("arccol",old.getUInt("arccol",0x00B8CC));
+      prefs.putBool("compass",old.getBool("compass",true));
+      prefs.putBool("lean",old.getBool("lean",true));
+      prefs.putUShort("nstart",old.getUShort("nstart",19*60));
+      prefs.putUShort("nend",old.getUShort("nend",6*60));
+      prefs.putString("obdaddr",old.getString("obdaddr",""));
+      prefs.putBool("paired",old.getBool("paired",false));
+      prefs.putString("pairtok",old.getString("pairtok",""));
+      Serial.println("NVS migrated bikegauge -> motogauge");
+    }
+    old.end();
+  }
   Settings s;
   s.mode=(InputMode)prefs.getUChar("mode",0); s.pprX2=prefs.getUChar("pprx2",2);
   s.shiftRpm=prefs.getUShort("shift",6500); s.brightness=prefs.getUChar("bright",100);
@@ -99,7 +123,7 @@ static void loadSettings() {
   } else strncpy(pairToken,tok.c_str(),sizeof(pairToken)-1);
   snprintf(pairPin,sizeof(pairPin),"%06u",(unsigned)(esp_random()%1000000));
   pulseRpm.setPulsesPerRev(pulsesPerRev(cfg));
-  Serial.printf("BikeGauge %s mode=%s shift=%u theme=%u paired=%d obd=%s\n",
+  Serial.printf("MotoGauge %s mode=%s shift=%u theme=%u paired=%d obd=%s\n",
     FW_VERSION,modeName(cfg.mode),cfg.shiftRpm,cfg.themeMode,(int)paired,obdAddr.c_str());
 }
 
@@ -498,7 +522,7 @@ static void drawBoot(uint32_t now){
   float f=std::min(1.0f,(now-bootMs)/900.0f);
   spr.drawArc(120,120,116,104,60,300,C(p.track));
   if(f>0) spr.drawArc(120,120,116,104,60,(uint32_t)(60+240*f),C(gradColor(f)));
-  centerText("BikeGauge",104,&fonts::DejaVu40,p.fg);
+  centerText("MotoGauge",104,&fonts::DejaVu40,p.fg);
   centerText("Scram 411",140,&fonts::DejaVu24,cfg.arcColor);
   centerText(FW_VERSION,172,&fonts::DejaVu18,p.muted);
 }
@@ -510,7 +534,7 @@ static void stopWifiTransport();
 // ---------------- WiFi transport (same protocol lines) ----------------
 // Android Auto-like model: BLE handshake/pairing first, WiFi AP for
 // heavier map/route data when app asks, BLE fallback always live.
-// Gauge SoftAP "BikeGauge" (open, local only), TCP 8766, line protocol
+// Gauge SoftAP "MotoGauge" (open, local only), TCP 8766, line protocol
 // identical to BLE NAV characteristic; status lines sent back 1 Hz.
 static WiFiServer wifiServer(8766);
 static WiFiClient wifiClient;
@@ -552,10 +576,10 @@ static void wifiTask(void*){
 static void startWifiTransport(){
   if(wifiOn) return;
   WiFi.mode(WIFI_AP);
-  WiFi.softAP("BikeGauge");
+  WiFi.softAP(AP_SSID);
   wifiServer.begin();
   wifiOn=true;
-  Serial.printf("WiFi AP BikeGauge %s TCP 8766 heap=%u\n",
+  Serial.printf("WiFi AP MotoGauge %s TCP 8766 heap=%u\n",
     WiFi.softAPIP().toString().c_str(),(unsigned)ESP.getFreeHeap());
 }
 static void stopWifiTransport(){
@@ -763,7 +787,7 @@ static void startPhoneBle(){
   adv->addServiceUUID(NAV_SERVICE_UUID);
   adv->setName(BLE_NAME);
   adv->start();
-  Serial.println("BLE advertising BikeGauge");
+  Serial.println("BLE advertising MotoGauge");
 }
 
 // ---------------- ELM327 BLE (central) ----------------
@@ -909,7 +933,7 @@ void setup(){
   xTaskCreatePinnedToCore(elmTask,"elm",8192,nullptr,1,nullptr,0);
   xTaskCreatePinnedToCore(wifiTask,"wifi",6144,nullptr,1,nullptr,0);
   if(!paired) screen=Screen::Pairing;
-  Serial.printf("BikeGauge %s ready. Pair PIN %s\n",FW_VERSION,pairPin);
+  Serial.printf("MotoGauge %s ready. Pair PIN %s\n",FW_VERSION,pairPin);
 }
 void loop(){
   uint32_t now=millis();
@@ -939,24 +963,62 @@ void loop(){
   int rpm=curRpm(now);
   bool interrupt = live.alert.kind!=AlertKind::None &&
                    now-live.alertMs < (live.alert.kind==AlertKind::Call?30000:6000);
-  if(ota.state==OtaState::Receiving||ota.state==OtaState::Verifying||
+  bool otaScreen = ota.state==OtaState::Receiving||ota.state==OtaState::Verifying||
      ota.state==OtaState::ReadyReboot||
-     (ota.state==OtaState::Failed && now-bootMs>1400)) drawOta();
-  else if(now-bootMs<1400) drawBoot(now);
-  else if(interrupt) drawInterrupt(now);
-  else switch(screen){
-    case Screen::Pairing: drawPairing(); break;
-    case Screen::Nav: {
-      bool useMap = cfg.navStyle==0 ||
-        (cfg.navStyle==2 && live.nav.distM>300);
-      if(useMap) drawNavMap(now,rpm); else drawNavArrow(now,rpm);
-      break; }
-    case Screen::Temps: drawTemps(now,rpm); break;
-    case Screen::Battery: drawBattery(now,rpm); break;
-    case Screen::Weather: drawWeather(now,rpm); break;
-    default: drawTach(now,rpm); break;
+     (ota.state==OtaState::Failed && now-bootMs>1400);
+  // Change-only redraw: pushing the full 240x240 sprite every loop made
+  // the panel flicker/tear (slow SPI frame vs panel scan), worst on the
+  // static pairing screen. Hash everything visible; redraw+push only
+  // when it changes. Animated bits (boot sweep, shift/imminent flash)
+  // enter the hash as time buckets so they still animate.
+  uint32_t sig=2166136261u;
+  auto mix=[&](uint32_t v){ sig=(sig^v)*16777619u; };
+  auto mixStr=[&](const char* s){ while(*s) mix((uint8_t)*s++); };
+  mix((uint32_t)screen); mix(nightNow()?1:0); mix(paired?1:0);
+  mix((uint32_t)(rpm<0?-1:rpm/10));
+  mix((uint32_t)live.speed); mix((uint32_t)live.coolant); mix((uint32_t)live.oil);
+  mix((uint32_t)(live.volt*10)); mix((uint32_t)live.weatherC);
+  mix((uint32_t)live.weatherDistM); mix((uint32_t)live.compassDeg);
+  mix((uint32_t)live.leanDeg); mixStr(live.weatherText); mixStr(live.compassTxt);
+  mix(fresh(live.rpmMs,now)?1:0); mix(fresh(live.coolMs,now)?2:0);
+  mix(fresh(live.oilMs,now)?4:0); mix(fresh(live.voltMs,now)?8:0);
+  mix(fresh(live.speedMs,now,VALUE_STALE_MS)?16:0);
+  mix(cfg.shiftRpm); mix(cfg.brightness); mix(cfg.themeMode); mix(cfg.navStyle);
+  mix(cfg.arrowColor); mix(cfg.arcColor); mix(cfg.compassOn?1:0); mix(cfg.leanOn?2:0);
+  mixStr(pairPin);
+  if(now-bootMs<1400) mix((now-bootMs)/50);
+  if(rpm>=cfg.shiftRpm) mix((now/250)%2);
+  if(interrupt){ mix(0xA17E27); mix((uint32_t)live.alert.kind);
+    mix((uint32_t)live.alert.distM); mixStr(live.alert.text); }
+  if(otaScreen){ mix(0x07A); mix((uint32_t)ota.state); mix(ota.percent()); }
+  if(screen==Screen::Nav||live.navActive){
+    mix((uint32_t)live.nav.maneuver); mix((uint32_t)live.nav.next);
+    mix((uint32_t)live.nav.distM); mix((uint32_t)live.nav.nextDistM);
+    mix((uint32_t)live.nav.remainingM); mix((uint32_t)live.nav.etaMin);
+    mix((uint32_t)live.nav.lane); mixStr(live.nav.road);
+    mix((uint32_t)live.route.size());
+    if(urgencyFor(live.nav.distM)==Urgency::Imminent) mix((now/300)%2);
   }
-  spr.pushSprite(0,0);
+  static uint32_t lastSig=0; static bool haveFrame=false;
+  if(!haveFrame||sig!=lastSig){
+    haveFrame=true; lastSig=sig;
+    if(otaScreen) drawOta();
+    else if(now-bootMs<1400) drawBoot(now);
+    else if(interrupt) drawInterrupt(now);
+    else switch(screen){
+      case Screen::Pairing: drawPairing(); break;
+      case Screen::Nav: {
+        bool useMap = cfg.navStyle==0 ||
+          (cfg.navStyle==2 && live.nav.distM>300);
+        if(useMap) drawNavMap(now,rpm); else drawNavArrow(now,rpm);
+        break; }
+      case Screen::Temps: drawTemps(now,rpm); break;
+      case Screen::Battery: drawBattery(now,rpm); break;
+      case Screen::Weather: drawWeather(now,rpm); break;
+      default: drawTach(now,rpm); break;
+    }
+    spr.pushSprite(0,0);
+  }
   // status notify 1 Hz
   static uint32_t lastStatus=0;
   if(statusChar&&live.phoneConnected&&now-lastStatus>1000){
@@ -970,5 +1032,5 @@ void loop(){
     statusChar->setValue(buf); statusChar->notify();
     if(wifiOn&&wifiClient&&wifiClient.connected()) wifiClient.println(buf);
   }
-  delay(50);
+  delay(20);  // button/status stay responsive; display pushes on change only
 }

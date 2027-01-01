@@ -79,7 +79,7 @@ def boot():
     hx, hy = CX + 108 * math.cos(a), CY + 108 * math.sin(a)
     d.ellipse([(hx - 11) * SS, (hy - 11) * SS, (hx + 11) * SS,
                (hy + 11) * SS], fill=(255, 220, 160))
-    txt(d, chk, CX, 98, "BikeGauge", 27)
+    txt(d, chk, CX, 98, "MotoGauge", 27)
     txt(d, chk, CX, 128, "Scram 411", 17, ARC)
     txt(d, chk, CX, 158, "READY", 12, MUTED)
     for i, c in enumerate((ARC, GREEN, NAV)):

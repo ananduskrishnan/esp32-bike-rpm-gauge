@@ -1,10 +1,10 @@
 <!doctype html>
-<!-- ESP32 Bike RPM Gauge v0.1.0 mockup emulator. Sample values only. -->
-<html><head><meta charset="utf-8"><title>Bike RPM Gauge mockups</title>
+<!-- ESP32 MotoGauge v0.1.0 mockup emulator. Sample values only. -->
+<html><head><meta charset="utf-8"><title>MotoGauge mockups</title>
 <style>body{background:#222;color:#eee;font-family:sans-serif;text-align:center}
 button{margin:4px;padding:8px 14px;font-size:15px}canvas{background:#18181c;border-radius:50%}</style>
 </head><body>
-<h3>Bike RPM Gauge — mockups (sample values)</h3>
+<h3>MotoGauge — mockups (sample values)</h3>
 <canvas id="c" width="480" height="480"></canvas><br>
 <button onclick="show('both')">1 Both temps</button>
 <button onclick="show('engine')">2 Engine temp only</button>
@@ -111,7 +111,7 @@ function mini(){base(4250,false,false);
  t(CX,181,'4250 RPM',13,'#00e5ff');t(CX,193,'12:42 \u00b7 8.4 km',10,'#fff',false)}
 
 
-// Sample pairing QR (real): bikegauge://pair?id=<device-id>&token=<token>&url=<web-url>
+// Sample pairing QR (real): motogauge://pair?id=<device-id>&token=<token>&url=<web-url>
 const QR=['1111111000011011100010111011101111111',
 '1000001001011101111011110101101000001',
 '1011101000101000110000011001101011101',
@@ -152,7 +152,7 @@ const QR=['1111111000011011100010111011101111111',
 function pair(){ctx.fillStyle='#18181c';ctx.fillRect(0,0,480,480);
  ctx.fillStyle='#000';ctx.beginPath();ctx.arc(240,240,240,0,7);ctx.fill();
  ctx.textAlign='center';ctx.textBaseline='middle';
- t(CX,36,'BikeGauge',16);
+ t(CX,36,'MotoGauge',16);
  rr(70,52,100,100,6,'#fff');
  const mod=92/37;ctx.fillStyle='#000';
  QR.forEach((row,r)=>{[...row].forEach((bit,c)=>{if(bit=='1')

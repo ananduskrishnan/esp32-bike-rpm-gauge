@@ -1,4 +1,4 @@
-// LovyanGFX config for ESP32 Bike RPM Gauge v0.1.2: ported verbatim from
+// LovyanGFX config for ESP32 MotoGauge v0.1.3: ported verbatim from
 // the proven RKFM-Radio-997 setup (ESP32-S3 + GC9A01 240x240, SPI2_HOST,
 // MOSI 11 / SCLK 12 / DC 9 / CS 10 / RST 8, write-only, no BLK pin).
 #pragma once
