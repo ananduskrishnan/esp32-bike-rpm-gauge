@@ -1,4 +1,4 @@
-# ESP32 Bike RPM Gauge v0.1.0
+# ESP32 Bike RPM Gauge v0.1.1
 
 Tachometer + phone navigation for 2023 Royal Enfield Scram 411.
 ESP32-S3 N16R8 + GC9A01 240x240 round display, same board/wiring as the
@@ -30,7 +30,7 @@ selectable in app, saved on gauge.
 
 ## GPS later
 UART1 reserved: module TX -> GPIO17, module RX -> GPIO18.
-No GPS data is shown in v0.1.0.
+No GPS data is shown in v0.1.1.
 
 ## Build / flash
 PlatformIO: `pio run`. App-only bin flashes at 0x10000, no erase
@@ -50,7 +50,7 @@ Android companion source in `android/` (see android/README.md).
 | Display GND | GND | GC9A01 GND | common ground |
 | BOOT button | GPIO0 | onboard BOOT | short = next screen, long = home. NOTE: BOOT reported dead on this board in radio use; serial `n`/`h`/`p` fallback included, external glove button can wire GPIO0->GND later |
 | Ignition pulse in | GPIO4 | optocoupler transistor collector | emitter -> GND, internal pull-up. Input side: coil/injector trigger -> series resistor -> optocoupler LED -> GND. NEVER direct coil/injector to GPIO |
-| GPS RX (reserved) | GPIO17 | GPS module TX | UART1, module not fitted in v0.1.0 |
+| GPS RX (reserved) | GPIO17 | GPS module TX | UART1, module not fitted in v0.1.1 |
 | GPS TX (reserved) | GPIO18 | GPS module RX | UART1, reserved only |
 | Onboard RGB LED | GPIO48 | onboard | unused by gauge firmware |
 | USB / Serial | native USB + UART0 | PC / ESP Bridge | Serial 115200, flash app-only 0x10000 no erase |

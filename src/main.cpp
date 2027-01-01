@@ -1,4 +1,4 @@
-// ESP32 Bike RPM Gauge v0.1.0
+// ESP32 Bike RPM Gauge v0.1.1
 // Tachometer + phone navigation for 2023 Royal Enfield Scram 411.
 // ESP32-S3 N16R8 + GC9A01 240x240 (same physical board/wiring as radio:
 // SCL12 SDA11 CS10 DC9 RST8, LovyanGFX SPI2). RPM: BLE ELM327 OBD2 or
@@ -184,6 +184,20 @@ static void centerText(const String&s,int y,const lgfx::IFont*f,uint32_t col){
   spr.setFont(f); spr.setTextDatum(lgfx::middle_center);
   spr.setTextColor(C(col),C(pal().bg)); spr.drawString(s,120,y);
 }
+// Round-display safety: shrink font (never below readable 18) and, for
+// arbitrary phone-supplied text, truncate so the measured width always
+// fits the chord available at that height. No clipped text at 240 round.
+static void centerTextFit(String s,int y,uint32_t col,int maxWidth){
+  const lgfx::IFont* fonts[]={&fonts::DejaVu56,&fonts::DejaVu40,
+                              &fonts::DejaVu24,&fonts::DejaVu18};
+  const lgfx::IFont* chosen=&fonts::DejaVu18;
+  for(auto* f: fonts){ spr.setFont(f);
+    if(spr.textWidth(s)<=maxWidth){ chosen=f; break; } }
+  spr.setFont(chosen);
+  while(s.length()>3 && spr.textWidth(s)>maxWidth)
+    s.remove(s.length()-1);
+  centerText(s,y,chosen,col);
+}
 // Smooth thick arrow: shaft + quarter bend + triangular head.
 // dir: -1 left, +1 right, 0 straight. scale s ~ half-height.
 static void drawTurnArrow(int cx,int cy,int s,int dir,uint32_t col){
@@ -292,15 +306,20 @@ static void drawTemps(uint32_t now,int rpm){
   if(cool&&oil){
     spr.setFont(&fonts::DejaVu18); spr.setTextColor(C(p.muted),C(p.bg));
     spr.drawString("COOLANT",78,158); spr.drawString("ENGINE",164,158);
-    spr.setFont(&fonts::DejaVu40); spr.setTextColor(C(p.fg),C(p.bg));
-    spr.drawString(String(live.coolant)+"°",78,190);
-    spr.drawString(String(live.oil)+"°",164,190);
+    bool wide=(live.coolant>=100||live.coolant<=-10||
+               live.oil>=100||live.oil<=-10);
+    spr.setFont(wide?&fonts::DejaVu24:&fonts::DejaVu40);
+    spr.setTextColor(C(p.fg),C(p.bg));
+    spr.drawString(String(live.coolant)+"°",78,188);
+    spr.drawString(String(live.oil)+"°",164,188);
     spr.drawLine(120,150,120,202,C(p.track));
   } else if(oil||cool){
     spr.setFont(&fonts::DejaVu18); spr.setTextColor(C(p.muted),C(p.bg));
     spr.drawString(oil?"ENGINE":"COOLANT",120,156);
-    spr.setFont(&fonts::DejaVu56); spr.setTextColor(C(tAl?p.red:p.fg),C(p.bg));
-    spr.drawString(String(oil?live.oil:live.coolant)+"°",120,192);
+    int tv=oil?live.oil:live.coolant;
+    spr.setFont((tv>=100||tv<=-10)?&fonts::DejaVu40:&fonts::DejaVu56);
+    spr.setTextColor(C(tAl?p.red:p.fg),C(p.bg));
+    spr.drawString(String(tv)+"°",120,190);
   } else centerText("--",182,&fonts::DejaVu40,p.muted);
 }
 static void drawBattery(uint32_t now,int rpm){
@@ -322,7 +341,7 @@ static void drawWeather(uint32_t now,int rpm){
   spr.fillRect(68,100,68,20,C(p.muted));
   centerText(live.weatherC>-900?String(live.weatherC)+"°":"--",104,&fonts::DejaVu56,p.fg);
   if(live.weatherText[0])
-    centerText(live.weatherText,168,&fonts::DejaVu24,p.blue);
+    centerTextFit(live.weatherText,168,p.blue,150);
 }
 static uint32_t urgencyCol(int distM){
   Pal p=pal();
@@ -348,9 +367,13 @@ static void drawNavArrow(uint32_t now,int rpm){
     spr.drawString(formatDistance(n.nextDistM).c_str(),176,92);
   }
   spr.setTextDatum(lgfx::middle_left);
-  spr.setFont(&fonts::DejaVu56); spr.setTextColor(C(p.fg),C(p.bg));
-  spr.drawString(distNum(n.distM),128,128);
-  int w=spr.textWidth(distNum(n.distM));
+  String dn=distNum(n.distM);
+  spr.setFont(&fonts::DejaVu56);
+  if(spr.textWidth(dn)>76) spr.setFont(&fonts::DejaVu40);
+  if(spr.textWidth(dn)>76) spr.setFont(&fonts::DejaVu24);
+  spr.setTextColor(C(p.fg),C(p.bg));
+  spr.drawString(dn,128,128);
+  int w=spr.textWidth(dn);
   spr.setFont(&fonts::DejaVu24); spr.drawString(distUnit(n.distM),132+w,140);
   if(n.lane>=0){
     const char*lt=n.lane==0?"KEEP STRAIGHT":n.lane==1?"LEFT LANE":"RIGHT LANE";
@@ -394,9 +417,9 @@ static void drawNavMap(uint32_t now,int rpm){
   spr.drawString(formatDistance(n.distM).c_str(),102,56);
   if(roadNameFits(n.road,150)) centerText(n.road,92,&fonts::DejaVu18,p.fg);
   String eta;
-  if(n.etaMin>=0) eta="ETA "+String(n.etaMin)+" min";
-  if(n.remainingM>=0) eta+=(eta.length()?String(" - "):String(""))+formatDistance(n.remainingM).c_str();
-  if(eta.length()) centerText(eta,202,&fonts::DejaVu18,p.fg);
+  if(n.etaMin>=0) eta="ETA "+String(n.etaMin)+"m";
+  if(n.remainingM>=0) eta+=(eta.length()?String(" "):String(""))+formatDistance(n.remainingM).c_str();
+  if(eta.length()) centerTextFit(eta,198,p.fg,150);
 }
 static void drawInterrupt(uint32_t now){
   Pal p=pal(); spr.fillScreen(C(p.bg));
@@ -414,10 +437,10 @@ static void drawInterrupt(uint32_t now){
     default: break;
   }
   spr.drawArc(120,120,116,106,0,360,C(col));
-  centerText(label,92,&fonts::DejaVu40,col);
+  centerTextFit(label,92,col,176);
   if(a.text[0] && a.kind!=AlertKind::WeatherWarning)
-    centerText(a.text,140,&fonts::DejaVu24,p.fg);
-  if(a.distM>=0) centerText(formatDistance(a.distM).c_str(),178,&fonts::DejaVu40,p.fg);
+    centerTextFit(a.text,140,p.fg,176);
+  if(a.distM>=0) centerTextFit(formatDistance(a.distM).c_str(),178,p.fg,150);
   (void)now;
 }
 static void qrDraw(esp_qrcode_handle_t qr){
@@ -439,8 +462,8 @@ static void drawPairing(){
   bool ok=esp_qrcode_generate(&qc,payload.c_str())==ESP_OK;
   centerText(ok?"SCAN OR PIN":"PAIR",26,&fonts::DejaVu18,p.muted);
   centerText(String(pairPin).substring(0,3)+" "+String(pairPin).substring(3),
-             172,&fonts::DejaVu40,p.amber);
-  centerText("in companion app",208,&fonts::DejaVu18,p.muted);
+             168,&fonts::DejaVu40,p.amber);
+  centerText("in app",200,&fonts::DejaVu18,p.muted);
 }
 static void drawBoot(uint32_t now){
   Pal p=pal(); spr.fillScreen(C(p.bg));

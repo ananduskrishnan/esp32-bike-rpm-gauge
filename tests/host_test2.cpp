@@ -1,4 +1,4 @@
-// ESP32 Bike RPM Gauge v0.1.0 - extended host tests
+// ESP32 Bike RPM Gauge v0.1.1 - extended host tests
 #include "../include/gauge_logic.h"
 #include <cstdio>
 #include <cmath>
@@ -33,6 +33,13 @@ int main(){
   CHECK(boxInsideCircle(60,60,120,40));
   CHECK(!boxInsideCircle(0,0,240,240));
   CHECK(!boxInsideCircle(10,10,50,20));
+  // v0.1.1 round-clip regressions (240x240, r=117 safe circle):
+  // pairing bottom "in app" box, map ETA box, interrupt label box.
+  CHECK(boxInsideCircle(85,191,70,18));
+  CHECK(!boxInsideCircle(35,199,170,18));  // old clipped pairing line
+  CHECK(boxInsideCircle(45,189,150,18));
+  CHECK(boxInsideCircle(32,80,176,24));
+  CHECK(boxInsideCircle(45,166,150,24));
   CHECK(roadNameFits("Beach Road",150));
   CHECK(!roadNameFits("A Very Long Road Name That Will Not Fit",150));
   CHECK(!roadNameFits("",150));

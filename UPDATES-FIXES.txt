@@ -1,3 +1,17 @@
+ESP32 Bike RPM Gauge v0.1.1
+Hardware photo fix (2027-01-01): pairing screen bottom text was
+clipped outside the round display.
+
+- Pairing: PIN moved up, bottom line shortened to "in app" and
+  moved inside the circle.
+- Round-clip audit of all screens: measured-width text fitting
+  (font shrink, min readable 18, truncate arbitrary phone text)
+  for interrupt labels/text/distance, weather text and map ETA
+  (compact "ETA 128m 128.4 km", raised); nav distance font shrinks
+  for large values; 3-digit temps use smaller font and sit higher.
+- Host layout regression checks added for the clipped boxes.
+Flash: app-only bin at 0x10000, DO NOT erase (keeps settings).
+
 ESP32 Bike RPM Gauge v0.1.0
 First build from approved mockups (2027-01-01).
 

@@ -1,4 +1,4 @@
-# BikeGauge BLE protocol v0.1.0
+# BikeGauge BLE protocol v0.1.1
 
 Gauge is BLE peripheral `BikeGauge` and BLE central to ELM327 at the same time.
 

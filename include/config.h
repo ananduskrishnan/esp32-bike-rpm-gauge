@@ -1,9 +1,9 @@
-// ESP32 Bike RPM Gauge v0.1.0 - wiring + constants
+// ESP32 Bike RPM Gauge v0.1.1 - wiring + constants
 #pragma once
 #include "board_config.h"  // pin map per board profile
 
 #define FW_NAME "Bike RPM Gauge"
-#define FW_VERSION "v0.1.0"
+#define FW_VERSION "v0.1.1"
 
 // GC9A01 round display: same proven wiring as RKFM radio / MicroRadar-S3.
 // Module has no BLK pin (backlight tied to VCC), so brightness is
@@ -17,7 +17,7 @@
 // transistor pulls GPIO4 to GND, internal pull-up holds it high.
 // NEVER connect a coil terminal or injector wire directly to GPIO4.
 
-// GPS module later (not fitted in v0.1.0): UART1 reserved.
+// GPS module later (not fitted in v0.1.1): UART1 reserved.
 // NEO-6M/8M class: module TX -> GPIO17, module RX -> GPIO18.
 
 
