@@ -36,3 +36,28 @@ No GPS data is shown in v0.1.0.
 PlatformIO: `pio run`. App-only bin flashes at 0x10000, no erase
 (preserves NVS settings). See UPDATES-FIXES.txt and PROTOCOL.md.
 Android companion source in `android/` (see android/README.md).
+
+## Full pinout / wiring table
+
+| Function | ESP32-S3 pin | Connect to | Notes |
+|---|---|---|---|
+| Display SCL (SPI clock) | GPIO12 | GC9A01 SCL | SPI2, LovyanGFX |
+| Display SDA (MOSI) | GPIO11 | GC9A01 SDA | write-only, no MISO |
+| Display CS | GPIO10 | GC9A01 CS | |
+| Display DC | GPIO9 | GC9A01 DC | |
+| Display RST | GPIO8 | GC9A01 RST | |
+| Display VCC | 3V3 | GC9A01 VCC | module has no BLK pin, backlight tied to VCC; brightness is software colour scaling |
+| Display GND | GND | GC9A01 GND | common ground |
+| BOOT button | GPIO0 | onboard BOOT | short = next screen, long = home. NOTE: BOOT reported dead on this board in radio use; serial `n`/`h`/`p` fallback included, external glove button can wire GPIO0->GND later |
+| Ignition pulse in | GPIO4 | optocoupler transistor collector | emitter -> GND, internal pull-up. Input side: coil/injector trigger -> series resistor -> optocoupler LED -> GND. NEVER direct coil/injector to GPIO |
+| GPS RX (reserved) | GPIO17 | GPS module TX | UART1, module not fitted in v0.1.0 |
+| GPS TX (reserved) | GPIO18 | GPS module RX | UART1, reserved only |
+| Onboard RGB LED | GPIO48 | onboard | unused by gauge firmware |
+| USB / Serial | native USB + UART0 | PC / ESP Bridge | Serial 115200, flash app-only 0x10000 no erase |
+| Power in (bench/car test) | USB 5V | USB-C | |
+| Power in (bike, later) | 5V pin | 12V->5V buck converter | fused, ignition-switched; do NOT feed 12V to 5V/3V3 pins |
+
+Reserved / do not use: GPIO0 (BOOT/strapping), GPIO3/45/46 (strapping),
+GPIO19/20 (native USB), GPIO26-32 (flash/PSRAM on N16R8 module),
+GPIO43/44 (UART0 serial). Free for future use (verify on exact board
+before wiring): GPIO1, 2, 5, 6, 7, 13, 14, 15, 16, 21, 38, 39, 40, 41, 42, 47.
