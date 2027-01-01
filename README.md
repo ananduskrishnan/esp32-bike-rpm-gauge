@@ -61,3 +61,18 @@ Reserved / do not use: GPIO0 (BOOT/strapping), GPIO3/45/46 (strapping),
 GPIO19/20 (native USB), GPIO26-32 (flash/PSRAM on N16R8 module),
 GPIO43/44 (UART0 serial). Free for future use (verify on exact board
 before wiring): GPIO1, 2, 5, 6, 7, 13, 14, 15, 16, 21, 38, 39, 40, 41, 42, 47.
+
+## Roadmap / future hardware
+- Cheaper dedicated board later: firmware is portable via
+  `include/board_config.h` profiles (1 = current ESP32-S3 N16R8,
+  2 = planned cheaper ESP32 classic). Pin map is configurable there;
+  verify strapping/USB pins on the exact board before first flash.
+- Ignition pulse RPM is a first-class input (optocoupler, GPIO4),
+  not a fallback: OBD2 for car test, pulse for the Scram if its
+  diagnostic connector does not give standard RPM.
+- Navigation transports BOTH now: Bluetooth + WiFi, Android
+  Auto-like. Pair once QR/PIN, auto-reconnect on power-on without
+  opening app, BLE handshake first, WiFi SoftAP/TCP for heavier
+  map data, BLE fallback. Selectable Auto/Bluetooth/WiFi in app.
+  Same protocol lines over either carrier (PROTOCOL.md).
+- GPS module later on reserved UART pins; phone stays nav source.

@@ -45,3 +45,24 @@ ST|rpm|coolant_c|engine_c|volts|obd_connected|gear
 ## Pairing QR
 `bikegauge://pair?addr=AA:BB:CC:DD:EE:FF&pin=123456`
 PIN is regenerated each boot until paired; token/PIN accepted via PAIR|.
+
+## Connectivity model (Android Auto-like)
+Pair once by QR/PIN. After that: gauge advertises BLE on power-on,
+companion background service auto-connects without opening the app,
+settings sync, nav/alerts stream. Bluetooth handshake first; when
+map/route data is heavy the app sends `SET|transport=auto` (or
+`wifi`), gauge starts SoftAP `BikeGauge`, app joins and streams the
+same protocol lines over TCP `192.168.4.1:8766`. Bluetooth stays
+connected as fallback; `SET|transport=ble` turns WiFi off.
+Transport selectable in app: Auto / Bluetooth / WiFi.
+Both RPM inputs (OBD2 + ignition pulse) remain selectable in app
+regardless of transport.
+
+## HeadUnit-Revived review (2027-01-01)
+https://github.com/MaurizioCasciano/HeadUnit-Revived — AGPL-3.0,
+Android tablet/phone as Android Auto receiver (USB, WiFi Direct/NSD
+helper, Bluetooth auto-start, QR connection). No code copied:
+AGPL obligations plus real AA video projection is infeasible on
+ESP32-S3 + 240x240 round display (decode, bandwidth, certification).
+Borrowed concepts only: pair once, Bluetooth auto-start handshake,
+WiFi for heavy data, QR pairing, session that survives app closure.

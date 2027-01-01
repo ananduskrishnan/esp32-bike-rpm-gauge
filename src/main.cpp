@@ -7,6 +7,7 @@
 // GPS later: UART1 pins reserved, no GPS data shown.
 #include <Arduino.h>
 #include <Preferences.h>
+#include <WiFi.h>
 #include <NimBLEDevice.h>
 #include <qrcode.h>
 #include <cmath>
@@ -451,6 +452,55 @@ static void drawBoot(uint32_t now){
   centerText(FW_VERSION,172,&fonts::DejaVu18,p.muted);
 }
 
+static void handlePhoneLine(const std::string&);
+static void startWifiTransport();
+static void stopWifiTransport();
+
+// ---------------- WiFi transport (same protocol lines) ----------------
+// Android Auto-like model: BLE handshake/pairing first, WiFi AP for
+// heavier map/route data when app asks, BLE fallback always live.
+// Gauge SoftAP "BikeGauge" (open, local only), TCP 8766, line protocol
+// identical to BLE NAV characteristic; status lines sent back 1 Hz.
+static WiFiServer wifiServer(8766);
+static WiFiClient wifiClient;
+static volatile bool wifiOn=false;
+static void wifiTask(void*){
+  std::string buf;
+  for(;;){
+    if(!wifiOn){ vTaskDelay(pdMS_TO_TICKS(500)); continue; }
+    if(!wifiClient || !wifiClient.connected()){
+      wifiClient=wifiServer.available();
+      if(wifiClient) Serial.println("WiFi phone connected");
+      vTaskDelay(pdMS_TO_TICKS(100)); continue;
+    }
+    while(wifiClient.available()){
+      char ch=(char)wifiClient.read();
+      if(ch=='\n'){ std::string line=trimmed(buf); buf.clear();
+        if(!line.empty()) handlePhoneLine(line);
+      } else if(ch!='\r' && buf.size()<4096) buf+=ch;
+    }
+    vTaskDelay(pdMS_TO_TICKS(20));
+  }
+}
+static void startWifiTransport(){
+  if(wifiOn) return;
+  WiFi.mode(WIFI_AP);
+  WiFi.softAP("BikeGauge");
+  wifiServer.begin();
+  wifiOn=true;
+  Serial.printf("WiFi AP BikeGauge %s TCP 8766 heap=%u\n",
+    WiFi.softAPIP().toString().c_str(),(unsigned)ESP.getFreeHeap());
+}
+static void stopWifiTransport(){
+  if(!wifiOn) return;
+  wifiOn=false;
+  if(wifiClient) wifiClient.stop();
+  wifiServer.stop();
+  WiFi.softAPdisconnect(true);
+  WiFi.mode(WIFI_OFF);
+  Serial.println("WiFi transport off (BLE fallback)");
+}
+
 // ---------------- Phone BLE (peripheral) ----------------
 static NimBLECharacteristic* statusChar = nullptr;
 static void handlePhoneLine(const std::string& line){
@@ -473,6 +523,10 @@ static void handlePhoneLine(const std::string& line){
                               (float)atof(pt.substr(comma+1).c_str())});
       if(sep==std::string::npos) break; pos=sep+1;
     }
+  } else if(line=="SET|wifiap=1" || line=="SET|transport=wifi" || line=="SET|transport=auto"){
+    xSemaphoreGive(mtx); startWifiTransport(); xSemaphoreTake(mtx,portMAX_DELAY);
+  } else if(line=="SET|wifiap=0" || line=="SET|transport=ble"){
+    xSemaphoreGive(mtx); stopWifiTransport(); xSemaphoreTake(mtx,portMAX_DELAY);
   } else if(line.rfind("SET|",0)==0){
     std::string addr; Settings before=cfg;
     if(parseSetLine(line,cfg,&addr)){
@@ -696,6 +750,7 @@ void setup(){
   if(!spr.createSprite(240,240)) Serial.println("Sprite alloc FAILED");
   startPhoneBle();
   xTaskCreatePinnedToCore(elmTask,"elm",8192,nullptr,1,nullptr,0);
+  xTaskCreatePinnedToCore(wifiTask,"wifi",6144,nullptr,1,nullptr,0);
   if(!paired) screen=Screen::Pairing;
   Serial.printf("BikeGauge %s ready. Pair PIN %s\n",FW_VERSION,pairPin);
 }
@@ -753,6 +808,7 @@ void loop(){
       fresh(live.oilMs,now)?live.oil:-999,
       live.volt,live.elmConnected?1:0,estimateGear(rpm,speed));
     statusChar->setValue(buf); statusChar->notify();
+    if(wifiOn&&wifiClient&&wifiClient.connected()) wifiClient.println(buf);
   }
   delay(50);
 }
