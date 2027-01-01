@@ -1,0 +1,324 @@
+<!doctype html>
+<!-- ESP32 Bike RPM Gauge v0.1.0 mockup emulator. Sample values only. -->
+<html><head><meta charset="utf-8"><title>Bike RPM Gauge mockups</title>
+<style>body{background:#222;color:#eee;font-family:sans-serif;text-align:center}
+button{margin:4px;padding:8px 14px;font-size:15px}canvas{background:#18181c;border-radius:50%}</style>
+</head><body>
+<h3>Bike RPM Gauge — mockups (sample values)</h3>
+<canvas id="c" width="480" height="480"></canvas><br>
+<button onclick="show('both')">1 Both temps</button>
+<button onclick="show('engine')">2 Engine temp only</button>
+<button onclick="show('nav')">3 Navigation</button>
+<button onclick="show('shift')">4 Shift warning</button>
+<button onclick="show('nodata')">5 No data</button>
+<button onclick="show('mini')">6 Mini Auto</button>
+<button onclick="show('pair')">7 Pairing</button><br>
+<button onclick="show('bAm')">A Mini speed+clock</button>
+<button onclick="show('bAs')">A Simple speed+clock</button>
+<button onclick="show('bBm')">B Mini speed+battery</button>
+<button onclick="show('bBs')">B Simple speed+battery</button>
+<button onclick="show('bCm')">C Mini trip progress</button>
+<button onclick="show('bCs')">C Simple trip progress</button><br>
+<button onclick="show('dAm')">D Mini chord speed+clock</button>
+<button onclick="show('dAs')">D Simple chord speed+clock</button>
+<button onclick="show('dBm')">D Mini chord speed+battery</button>
+<button onclick="show('dBs')">D Simple chord speed+battery</button><br>
+<button onclick="show('d2m')">D2 Mini small segment, no RPM number</button>
+<button onclick="show('d2s')">D2 Simple small segment, RPM kept</button><br>
+<button onclick="show('arc5s')">5 Split temp|battery arc Simple</button>
+<button onclick="show('arc5m')">5 Split temp|battery arc Mini</button>
+<button onclick="show('arc1s')">1 Turn countdown arc</button>
+<button onclick="show('arc2s')">2 Trip progress arc</button>
+<button onclick="show('arc3s')">3 Engine temp arc</button>
+<button onclick="show('arc4s')">4 Battery arc</button>
+<button onclick="show('arc1m')">1 Turn arc Mini</button><br>
+<button onclick="show('sm5m')">Smooth Mini split arcs</button>
+<button onclick="show('sm5s')">Smooth Simple split arcs</button>
+<button onclick="show('sm2s')">Smooth Simple chord</button>
+<script>
+const ctx=document.getElementById('c').getContext('2d');const S=2,CX=120,CY=118,R=103;
+function pt(f,r){const a=(150+240*f)*Math.PI/180;return[(CX+r*Math.cos(a))*S,(CY+r*Math.sin(a))*S]}
+function base(rpm,flash,labels=true){ctx.fillStyle='#18181c';ctx.fillRect(0,0,480,480);
+ ctx.fillStyle='#000';ctx.beginPath();ctx.arc(240,240,240,0,7);ctx.fill();
+ const lit=rpm==null?0:Math.round(rpm/8000*60);
+ for(let i=0;i<60;i++){const sr=(i+1)*8000/60;ctx.fillStyle=i>=lit?'#263238':(flash||sr>6500)?'#ff1744':'#00e5ff';
+  const[x,y]=pt((i+.5)/60,R);ctx.beginPath();ctx.arc(x,y,12,0,7);ctx.fill()}
+ ctx.textAlign='center';ctx.textBaseline='middle';
+ for(let k=0;labels&&k<=8;k++){const f=k/8,c=k*1000>=6500?'#ff1744':'#90a4ae';
+  const[x1,y1]=pt(f,R-12),[x2,y2]=pt(f,R-18),[xl,yl]=pt(f,R-30);
+  ctx.strokeStyle=c;ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+  ctx.fillStyle=c;ctx.font='bold 24px sans-serif';ctx.fillText(k,xl,yl)}}
+function t(x,y,s,size,color='#fff',bold=true){ctx.fillStyle=color;
+ ctx.font=(bold?'bold ':'')+size*S+'px sans-serif';ctx.fillText(s,x*S,y*S)}
+function def(rpm,cool,oil,volt,speed,mode,shift){base(rpm,shift);
+ t(CX,82,rpm==null?'--':rpm,36,(rpm||0)>=6500?'#ff1744':'#fff');
+ if(cool!=null&&oil!=null){t(86,116,'COOLANT',10,'#90a4ae',false);t(154,116,'ENGINE',10,'#90a4ae',false);
+  t(86,136,cool+'°C',18);t(154,136,oil+'°C',18)}
+ else if(oil!=null){t(CX,116,'ENGINE TEMP',11,'#90a4ae',false);t(CX,136,oil+'°C',24)}
+ else{t(CX,116,'TEMP',11,'#90a4ae',false);t(CX,136,'--',24,'#90a4ae')}
+ const bottom=shift?'SHIFT':mode;
+ t(CX,bottom?176:188,(speed==null?'--':speed)+' km/h   '+(volt==null?'--':volt.toFixed(1)+'V'),15);
+ if(bottom)t(CX,203,bottom,shift?15:12,shift?'#ff1744':'#90a4ae',shift)}
+function nav(){base(4250,false);ctx.strokeStyle='#ffea00';ctx.lineWidth=12;ctx.lineCap='round';
+ ctx.beginPath();ctx.moveTo(138*S,101*S);ctx.lineTo(138*S,78*S);ctx.lineTo(104*S,78*S);ctx.stroke();
+ ctx.beginPath();ctx.moveTo(95*S,78*S);ctx.lineTo(113*S,62*S);
+ ctx.moveTo(95*S,78*S);ctx.lineTo(113*S,94*S);ctx.stroke();
+ t(CX,122,'300 m',30,'#ffea00');t(CX,148,'Beach Road',12);
+ t(CX,168,'ETA 12:42 · 8.4 km',11,'#90a4ae',false);t(CX,192,'4250 RPM',19);t(CX,214,'42 km/h   14.2V',11,'#90a4ae',false)}
+
+function rr(x,y,w,h,r,fill){ctx.fillStyle=fill;ctx.beginPath();
+ ctx.roundRect(x*S,y*S,w*S,h*S,r*S);ctx.fill()}
+function mini(){base(4250,false,false);
+ // map clipped to inner circle; grid/blocks cleared behind containers
+ const zones=[[51,43,138,42],[64,77,112,32],[69,165,102,42]];
+ ctx.save();ctx.beginPath();ctx.arc(CX*S,CY*S,90*S,0,7);ctx.clip();
+ ctx.fillStyle='#0d1620';ctx.fillRect(0,0,480,480);
+ ctx.fillStyle='#14202a';
+ for(const[x,y,w,h]of[[30,60,34,26],[140,52,44,30],[150,100,36,34],[36,150,40,30],[142,152,42,26],[78,34,30,20]])
+  ctx.fillRect(x*S,y*S,w*S,h*S);
+ ctx.fillStyle='#0d1620';for(const[x,y,w,h]of zones)ctx.fillRect(x*S,y*S,w*S,h*S);
+ ctx.lineCap='round';
+ const grid=(pts,c,w)=>{ctx.strokeStyle=c;ctx.lineWidth=w*S;ctx.beginPath();
+  ctx.moveTo(pts[0][0]*S,pts[0][1]*S);ctx.lineTo(pts[1][0]*S,pts[1][1]*S);ctx.stroke()};
+ // grid drawn, then container zones cleared again so no line crosses them
+ for(const pts of[[[20,96],[220,96]],[[20,160],[220,160]],[[84,20],[84,220]],
+  [[164,20],[164,220]],[[20,210],[110,96]],[[220,60],[164,160]],[[20,44],[120,96]],[[64,220],[64,160]]])
+  grid(pts,'#344450',4);
+ for(const pts of[[[20,128],[220,128]],[[120,220],[120,20]]])grid(pts,'#546674',7);
+ ctx.fillStyle='#0d1620';for(const[x,y,w,h]of zones)ctx.fillRect(x*S,y*S,w*S,h*S);
+ const route=[[120,162],[120,128],[56,128],[56,104]];
+ for(const[c,w]of[['#fff',13],['#2882ff',9]]){ctx.strokeStyle=c;ctx.lineWidth=w*S;
+  ctx.lineJoin='round';ctx.beginPath();route.forEach(([x,y],i)=>
+  i?ctx.lineTo(x*S,y*S):ctx.moveTo(x*S,y*S));ctx.stroke()}
+ ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(56*S,128*S,12,0,7);ctx.fill();
+ ctx.fillStyle='rgba(40,130,255,.25)';ctx.beginPath();ctx.arc(120*S,150*S,36,0,7);ctx.fill();
+ ctx.fillStyle='#2882ff';ctx.strokeStyle='#fff';ctx.lineWidth=6;ctx.beginPath();
+ [[120,136],[132,162],[120,155],[108,162]].forEach(([x,y],i)=>
+  i?ctx.lineTo(x*S,y*S):ctx.moveTo(x*S,y*S));ctx.closePath();ctx.fill();ctx.stroke();
+ ctx.restore();
+ // arc redrawn over map edge
+ const lit=Math.round(4250/8000*60);
+ for(let i=0;i<60;i++){ctx.fillStyle=i>=lit?'#263238':'#00e5ff';
+  const[x,y]=pt((i+.5)/60,R);ctx.beginPath();ctx.arc(x,y,12,0,7);ctx.fill()}
+ rr(58,50,124,28,10,'#00695c');            // banner inside arc inner circle
+ ctx.strokeStyle='#fff';ctx.lineWidth=10;ctx.lineCap='round';ctx.beginPath();
+ ctx.moveTo(91*S,74*S);ctx.lineTo(91*S,64*S);ctx.lineTo(74*S,64*S);ctx.stroke();
+ ctx.beginPath();ctx.moveTo(69*S,64*S);ctx.lineTo(79*S,56*S);
+ ctx.moveTo(69*S,64*S);ctx.lineTo(79*S,72*S);ctx.stroke();
+ t(138,64,'300 m',19);
+ rr(71,84,98,18,9,'#0a1016');t(CX,93,'Beach Road',12);   // clear of route leg
+ rr(76,172,88,28,10,'#0a1016');           // bottom chip inside inner circle
+ t(CX,181,'4250 RPM',13,'#00e5ff');t(CX,193,'12:42 \u00b7 8.4 km',10,'#fff',false)}
+
+
+// Sample pairing QR (real): bikegauge://pair?id=<device-id>&token=<token>&url=<web-url>
+const QR=['1111111000011011100010111011101111111',
+'1000001001011101111011110101101000001',
+'1011101000101000110000011001101011101',
+'1011101000011101101101100000101011101',
+'1011101000000111111001000001101011101',
+'1000001011101001111100101001101000001',
+'1111111010101010101010101010101111111',
+'0000000000010110100101100011100000000',
+'1001011011010011010101110101010100000',
+'0110010011101001000110100000011000111',
+'1100101010011110110010101000011101111',
+'1100110100110101000001111101010110010',
+'0001101001011100111110000100101000100',
+'1010000010010011011111011100001101010',
+'0111111010101000111010010110000111001',
+'0110110100110101111011011111010000010',
+'1010101011100111001001010010101000111',
+'0001100010110111111111010000111011101',
+'0101001100110101100000100010100111011',
+'1001110111001110011001110011011100111',
+'1111011000111101110000011110111010111',
+'1111000011100011101010000100111000000',
+'0000111110110010010111100110010011011',
+'1001000001000101010101011101010010010',
+'0011001010001000000011100110011100010',
+'0100010000100001110010000010011100111',
+'1000111000001100001100011010100011101',
+'0110000100110111011011001101101000001',
+'1110011111001010100000111010111110011',
+'0000000011111101100001001000100010001',
+'1111111000101000001010101011101011001',
+'1000001011000001011111000010100010100',
+'1011101000011011111000111100111110001',
+'1011101011010001111101000010110010110',
+'1011101000100011001110101101100010111',
+'1000001000101000101111110100101011000',
+'1111111011010111100011101001101010011'];
+function pair(){ctx.fillStyle='#18181c';ctx.fillRect(0,0,480,480);
+ ctx.fillStyle='#000';ctx.beginPath();ctx.arc(240,240,240,0,7);ctx.fill();
+ ctx.textAlign='center';ctx.textBaseline='middle';
+ t(CX,36,'BikeGauge',16);
+ rr(70,52,100,100,6,'#fff');
+ const mod=92/37;ctx.fillStyle='#000';
+ QR.forEach((row,r)=>{[...row].forEach((bit,c)=>{if(bit=='1')
+  ctx.fillRect((74+c*mod)*S,(56+r*mod)*S,mod*S,mod*S)})});
+ t(CX,170,'482 913',20,'#ffea00');
+ t(CX,194,'Scan with app or enter PIN',10,'#90a4ae',false)}
+
+// Bottom-strip options A/B/C (tight padding; PNG sheet is reference).
+// No-OBD: speed from phone GPS, B right side = phone battery %.
+function strip(opt){rr(52,182,136,40,14,'#101820');
+ ctx.strokeStyle='#344450';ctx.lineWidth=2;ctx.beginPath();
+ ctx.roundRect(52*S,182*S,136*S,40*S,14*S);ctx.stroke();
+ if(opt=='C'){rr(60,190,64,9,4,'#263238');rr(60,190,40,9,4,'#00e676');
+  t(157,195,'42 km/h',9);t(88,212,'8.4 km left',10);t(152,212,'ETA 12:42',10)}
+ else{ctx.strokeStyle='#344450';ctx.beginPath();ctx.moveTo(120*S,188*S);
+  ctx.lineTo(120*S,216*S);ctx.stroke();
+  t(86,197,'42',22);t(86,214,'km/h',9,'#90a4ae',false);
+  t(154,197,opt=='A'?'12:42':'14.2V',18);
+  t(154,214,opt=='A'?'CLOCK':'BATTERY',9,'#90a4ae',false)}}
+// Option D chord segment (sketch): straight divider edge-to-edge at
+// y=182, panel filled to circle edge, two values inside segment.
+// No-OBD: speed/clock from phone, DB right = phone battery %.
+function chord(opt){const a=Math.atan2(62,102.8);
+ ctx.fillStyle='#101820';ctx.beginPath();
+ ctx.arc(240,240,240,Math.PI-a,a,true);ctx.closePath();ctx.fill();
+ ctx.strokeStyle='#546674';ctx.lineWidth=4;ctx.beginPath();
+ ctx.moveTo(17.2*S,182*S);ctx.lineTo(222.8*S,182*S);ctx.stroke();
+ ctx.strokeStyle='#344450';ctx.lineWidth=2;ctx.beginPath();
+ ctx.moveTo(120*S,186*S);ctx.lineTo(120*S,233*S);ctx.stroke();
+ t(85,190,'km/h',9,'#90a4ae',false);
+ t(155,190,opt=='A'?'CLOCK':'BATTERY',9,'#90a4ae',false);
+ t(85,209,'42',26);t(155,209,opt=='A'?'12:42':'14.2V',19)}
+// Option D2: smaller chord segment (divider y=200, ~40px), minor
+// single-line speed+clock; Mini Auto no numeric RPM (arc only,
+// bigger map, ETA line above divider), Simple Arrow keeps RPM.
+// No-OBD: speed/clock from phone, pulse RPM arc/numeric, no labels.
+function chord2(){const a=Math.atan2(80,89.4);
+ ctx.fillStyle='#101820';ctx.beginPath();
+ ctx.arc(240,240,240,Math.PI-a,a,true);ctx.closePath();ctx.fill();
+ ctx.strokeStyle='#546674';ctx.lineWidth=4;ctx.beginPath();
+ ctx.moveTo(30.6*S,200*S);ctx.lineTo(209.4*S,200*S);ctx.stroke();
+ ctx.strokeStyle='#344450';ctx.lineWidth=2;ctx.beginPath();
+ ctx.moveTo(120*S,204*S);ctx.lineTo(120*S,230*S);ctx.stroke();
+ t(76,212,'42',17);t(106,216,'km/h',8,'#90a4ae',false);
+ t(156,212,'12:42',15)}
+function clearBelow(y){ctx.save();ctx.beginPath();
+ ctx.arc(240,240,240,0,7);ctx.clip();ctx.fillStyle='#000';
+ ctx.fillRect(0,y*S,480,(240-y)*S);ctx.restore()}
+
+// Bottom-arc options (no segment/chip): secondary arc ~7 to 5
+// o'clock, tiny label inside. 5 = split temp|battery halves filling
+// centre-outward, divider tick centre; no-OBD temp hidden, battery
+// = phone %. 1 turn countdown drains green->yellow->red, 2 trip
+// progress, 3 temp (hidden no-OBD), 4 battery (phone % no-OBD).
+function bottomArc(kind){const specs={1:[.3,'TURN','#ffea00'],
+ 2:[.62,'8.4 km left','#2882ff'],3:[.475,'98\u00b0C',null],
+ 4:[.8,'14.2V','#00e676']};
+ const dot=(ang,c)=>{const a=ang*Math.PI/180;
+  ctx.fillStyle=c;ctx.beginPath();
+  ctx.arc((CX+108*Math.cos(a))*S,(CY+108*Math.sin(a))*S,12,0,7);ctx.fill()};
+ if(kind==5){for(const[side,frac,lab]of[[-1,.475,'98\u00b0C'],[1,.8,'14.2V']]){
+   for(let i=0;i<10;i++){let c='#263238';
+    if(i<Math.round(frac*10))c=side<0?(i<3?'#2882ff':i<6?'#00e676':
+     i<8?'#ffea00':'#ff1744'):'#00e676';
+    dot(90-side*(5+33*i/9),c)}
+   t(CX+side*34,193,lab,11)}
+  ctx.strokeStyle='#546674';ctx.lineWidth=4;ctx.beginPath();
+  ctx.moveTo(CX*S,214*S);ctx.lineTo(CX*S,228*S);ctx.stroke();return}
+ const[frac,lab,col]=specs[kind];
+ for(let i=0;i<20;i++){let c='#263238';
+  if(i<Math.round(frac*20))c=col||(i<5?'#2882ff':i<11?'#00e676':
+   i<16?'#ffea00':'#ff1744');
+  dot(128-76*i/19,c)}
+ t(CX,203,lab,11)}
+
+// Smooth gauge: continuous arc bands (no dots), thermometer/battery
+// icons in side gaps, Tripper-style smooth arrows, TRIP readout
+// (selectable/resettable in app layout editor). Night mode softer
+// arrows (manual/scheduled) is a firmware option.
+function smoothArcBand(a0,a1,color,r=108){ctx.strokeStyle=color;
+ ctx.lineWidth=12*S;ctx.lineCap='round';ctx.beginPath();
+ ctx.arc(CX*S,CY*S,r*S,a0*Math.PI/180,a1*Math.PI/180);ctx.stroke()}
+function smoothBase(rpm,labels=true){ctx.fillStyle='#18181c';
+ ctx.fillRect(0,0,480,480);ctx.fillStyle='#000';ctx.beginPath();
+ ctx.arc(240,240,240,0,7);ctx.fill();ctx.textAlign='center';
+ ctx.textBaseline='middle';
+ smoothArcBand(150,390,'#263238');
+ const end=150+240*Math.min(1,rpm/8000);
+ if(rpm>=6500)smoothArcBand(150,end,'#ff1744');
+ else{smoothArcBand(150,Math.min(end,345),'#00e5ff');
+  if(end>345)smoothArcBand(345,end,'#ff1744')}
+ for(let k=0;labels&&k<=8;k++){const f=k/8,c=k*1000>=6500?'#ff1744':'#90a4ae';
+  const a=(150+240*f)*Math.PI/180;
+  ctx.fillStyle=c;ctx.beginPath();
+  ctx.arc((CX+93*Math.cos(a))*S,(CY+93*Math.sin(a))*S,5,0,7);ctx.fill();
+  ctx.font='bold 24px sans-serif';
+  ctx.fillText(k,(CX+78*Math.cos(a))*S,(CY+78*Math.sin(a))*S)}}
+function smoothArrow(x,y,s,color){const P=(px,py)=>[(x+px*s)*S,(y+py*s)*S];
+ // Tripper silhouette: sharp tip, notched head back, quarter bend
+ const pts=[P(-.98,-.31),P(-.30,-.82),P(-.30,-.52)];
+ for(let i=1;i<=24;i++){const a=(-90+90*i/24)*Math.PI/180;
+  pts.push(P(.05+.42*Math.cos(a),-.10+.42*Math.sin(a)))}
+ pts.push(P(.47,.62),P(.05,.62),P(.05,-.10),P(-.30,-.10),P(-.30,.20));
+ ctx.fillStyle=color;ctx.beginPath();
+ pts.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));
+ ctx.closePath();ctx.fill()}
+function sideIcons(){const pos=a=>[CX+108*Math.cos(a*Math.PI/180),
+  CY+108*Math.sin(a*Math.PI/180)];
+ let[x,y]=pos(139);ctx.strokeStyle='#90a4ae';ctx.lineWidth=4;
+ ctx.beginPath();ctx.roundRect((x-3)*S,(y-11)*S,6*S,16*S,3*S);ctx.stroke();
+ ctx.beginPath();ctx.arc(x*S,(y+5.5)*S,5.5*S,0,7);ctx.stroke();
+ ctx.fillStyle='#ff1744';ctx.beginPath();
+ ctx.arc(x*S,(y+5.5)*S,3*S,0,7);ctx.fill();
+ ctx.strokeStyle='#ff1744';ctx.lineWidth=6;ctx.beginPath();
+ ctx.moveTo(x*S,(y+3)*S);ctx.lineTo(x*S,(y-5)*S);ctx.stroke();
+ [x,y]=pos(41);ctx.strokeStyle='#90a4ae';ctx.lineWidth=4;
+ ctx.beginPath();ctx.roundRect((x-10)*S,(y-6)*S,17*S,12*S,3*S);ctx.stroke();
+ ctx.fillStyle='#90a4ae';ctx.fillRect((x+7)*S,(y-3)*S,3*S,6*S);
+ ctx.fillStyle='#00e676';ctx.beginPath();
+ ctx.roundRect((x-8)*S,(y-4)*S,10*S,8*S,2*S);ctx.fill()}
+function bottomArcsSmooth(){smoothArcBand(95,128,'#344450');
+ smoothArcBand(52,85,'#344450');
+ smoothArcBand(95,95+33*.475,'#00e676');
+ smoothArcBand(85-33*.8,85,'#00e676');
+ t(CX-34,196,'98\u00b0C',11);t(CX+34,196,'14.2V',11);
+ t(CX,184,'TRIP 128.4 km',8,'#90a4ae',false);sideIcons()}
+function smoothSimple(chordSeg){smoothBase(4250,true);
+ ctx.fillStyle='#12181e';ctx.beginPath();
+ ctx.arc(112*S,(chordSeg?70:68)*S,27*S,0,7);ctx.fill();
+ smoothArrow(118,chordSeg?70:68,30,'#ffea00');
+ t(CX,110,'300 m',34,'#ffea00');t(CX,133,'Beach Road',13);
+ if(chordSeg){t(CX,151,'ETA 12:42 \u00b7 8.4 km',11,'#90a4ae',false);
+  t(CX,174,'4250 RPM',20);chord2();t(CX,227,'TRIP 128.4 km',8,'#90a4ae',false)}
+ else{t(CX,148,'ETA 12:42 \u00b7 8.4 km',11,'#90a4ae',false);
+  t(CX,166,'4250 RPM',20);bottomArcsSmooth()}}
+function smoothMini(chordSeg){mini();smoothArcBand(150,390,'#263238');
+ smoothArcBand(150,150+240*4250/8000,'#00e5ff');
+ rr(58,42,124,32,14,'#00695c');smoothArrow(81,58,20,'#fff');
+ t(135,58,'300 m',21);
+ if(chordSeg){clearBelow(170);t(CX,188,'ETA 12:42 \u00b7 8.4 km',11,'#fff',false);
+  chord2();t(CX,227,'TRIP 128.4 km',8,'#90a4ae',false)}
+ else{clearBelow(158);t(CX,172,'ETA 12:42 \u00b7 8.4 km',11,'#fff',false);
+  bottomArcsSmooth()}}
+function show(k){if(k=='both')def(4250,88,96,14.2,42,null);
+ if(k=='engine')def(4250,null,96,14.2,42,null);if(k=='nav')nav();
+ if(k=='shift')def(6500,102,118,14.4,88,null,true);
+ if(k=='nodata')def(null,null,null,null,null,'OBD2 SCAN');
+ if(k=='mini')mini();
+ if(k=='pair')pair();
+ if(k[0]=='b'){if(k[2]=='m')mini();else nav();
+  ctx.fillStyle='#000';ctx.beginPath();ctx.arc(240,240,240,0,7);
+  ctx.save();ctx.clip();ctx.fillRect(0,176*S,480,64*S);ctx.restore();
+  strip(k[1])}
+ if(k=='d2m'){mini();clearBelow(170);
+  t(CX,188,'ETA 12:42 \u00b7 8.4 km',11,'#fff',false);chord2()}
+ else if(k=='d2s'){nav();clearBelow(164);
+  t(CX,157,'ETA 12:42 \u00b7 8.4 km',11,'#90a4ae',false);
+  t(CX,182,'4250 RPM',20);chord2()}
+ else if(k[0]=='d'){if(k[2]=='m')mini();else nav();chord(k[1])}
+ if(k.startsWith('arc')){const kind=+k[3];
+  if(k[4]=='m'){mini();clearBelow(166);
+   t(CX,kind==5?178:188,'ETA 12:42 \u00b7 8.4 km',11,'#fff',false)}
+  else{nav();clearBelow(160);t(CX,151,'ETA 12:42 \u00b7 8.4 km',11,'#90a4ae',false);
+   t(CX,174,'4250 RPM',20)}
+  bottomArc(kind)}
+ if(k=='sm5m')smoothMini(false);if(k=='sm5s')smoothSimple(false);
+}
+show('both');
+</script></body></html>

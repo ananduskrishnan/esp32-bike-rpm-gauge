@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Original dark palette: near-black, warm white, amber nav accent. -->
+<resources>
+    <color name="bg">#0B0E11</color>
+    <color name="surface">#151A1F</color>
+    <color name="surface2">#1E262E</color>
+    <color name="text">#F2F4F5</color>
+    <color name="muted">#9AA7B1</color>
+    <color name="accent">#FFC400</color>
+    <color name="accent2">#35D0BA</color>
+    <color name="danger">#FF5252</color>
+</resources>

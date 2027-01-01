@@ -1,0 +1,28 @@
+ESP32 Bike RPM Gauge v0.1.0
+First build from approved mockups (2027-01-01).
+
+- Tachometer: gear centre, RPM bottom, smooth gradient arc 0-8000,
+  red/shift from 6500, tick numbers 0/2/4/6/8, split temp|battery
+  half-arcs (muted, saturated only out of range), compass/lean sides.
+- Temps screen (coolant|engine or engine only, values at bottom),
+  Battery, Weather in BOOT cycle: Tach -> Temps -> Battery -> Weather.
+  BOOT short = next, long = home.
+- Navigation Tripper-minimal arrow + map styles, next maneuver,
+  merge left/right, ramp, lane guidance, checkered destination,
+  urgency colours (white >500 m, yellow 150-500 m, orange/red <150 m),
+  distances only, road name hidden if too long. Nav auto-appears when
+  active on phone, skipped in cycle when inactive.
+- Interrupts only: call, music, engine temp warning, weather warning,
+  police/hazard/traffic/camera alerts.
+- Day light high-contrast + night dim themes; auto/manual/scheduled
+  in app, saved on gauge.
+- OBD2 BLE ELM327 (app hands adapter address, gauge reconnects) and
+  ignition pulse via optocoupler GPIO4, pulses/rev 0.5/1/2.
+- Pairing QR + PIN, Android companion controls everything, no web app.
+- No chord segment, no speed/clock, no fuel level.
+- GPS pins reserved (GPIO17/18), no fake GPS data.
+
+Flash: app-only bin at 0x10000, DO NOT erase (keeps settings).
+Same physical S3 + GC9A01 as radio: flashing replaces radio firmware.
+Host tests: 95 + 56 checks pass. Compile: RAM 9.9%, Flash 23.2%.
+Hardware proof pending car test (see checklist from Muse).
