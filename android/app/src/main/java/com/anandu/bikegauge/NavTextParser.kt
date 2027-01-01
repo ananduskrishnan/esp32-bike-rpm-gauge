@@ -83,7 +83,7 @@ object NavTextParser {
                 " left at" in t -> Protocol.Maneuver.LEFT
             "turn right" in t || " right onto" in t || " right on " in t ||
                 " right at" in t -> Protocol.Maneuver.RIGHT
-            "head " in t || "continue" in t || "straight" in t ||
+            " head " in t || "continue" in t || "straight" in t ||
                 "stay on" in t -> Protocol.Maneuver.STRAIGHT
             else -> Protocol.Maneuver.UNKNOWN
         }

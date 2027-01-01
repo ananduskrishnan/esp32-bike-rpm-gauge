@@ -3,10 +3,12 @@
 Companion app for the ESP32 Bike RPM Gauge. Kotlin, single-module Gradle
 project, original dark style, no Royal Enfield branding or assets.
 
-**Status: complete source, not yet compiled.** The machine this was written
-on has no Java/Gradle/Android SDK, so no APK is included and nothing here
-has been run on a device. First build is in Android Studio (steps below);
-expect to fix at most small compile nits, then prove BLE/nav on hardware.
+**Status: debug APK built** (`BikeGauge.apk`, manual kotlinc/aapt2/d8
+build via `build-apk.sh`, framework-only UI + ZXing core; Gradle daemon
+socket is broken in the build VM). Not yet run on a phone — BLE/nav/OTA
+still need hardware proof. Includes OTA firmware update UI (Settings):
+check GitHub release or pick a .bin, send over WiFi with BLE fallback,
+progress, version before/after, rollback notice. See PROTOCOL.md OTA.
 
 ## Build
 
@@ -125,7 +127,9 @@ Firmware notes / mismatches to close on the ESP32 side:
 
 ## Known limits (honest list)
 
-- **Not compiled or device-tested yet** — see Status above.
+- **APK built, not device-tested yet** — see Status above. QR pairing
+  uses a camera-app photo decoded with ZXing core (thumbnail may need
+  a close, steady shot; PIN fallback always works).
 - Maps/Waze notification text is not a public API. Parsing is heuristic,
   English-only, and formats change between app versions; fields it cannot
   read are sent as unknown (`-1`/`UNKNOWN`), never invented. Test with the
